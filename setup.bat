@@ -36,6 +36,8 @@ if errorlevel 1 (
 )
 popd
 echo Setup is complete. Double-click start-product.bat to open the dashboard.
+echo Optional: to enable local HTTPS for phone access on the same Wi-Fi, run:
+echo   powershell -ExecutionPolicy Bypass -File setup-local-https.ps1
 pause
 exit /b 0
 :failed

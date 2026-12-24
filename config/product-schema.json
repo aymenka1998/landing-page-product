@@ -1,0 +1,39 @@
+{
+  "version": "1.1.0",
+  "templates": ["storedz", "classic", "luxury", "modern", "medical"],
+  "reservedSlugs": ["api", "privacy", "thank-you"],
+  "slugPattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+  "themeColorPattern": "^#[0-9A-Fa-f]{6}$",
+  "limits": {
+    "minImages": 2,
+    "maxImages": 6,
+    "maxImageBytes": 4194304,
+    "minQty": 1,
+    "maxQty": 100,
+    "maxNameLength": 200,
+    "maxShortTextLength": 300,
+    "maxTextLength": 4000,
+    "maxSheetTabLength": 100,
+    "maxCities": 200,
+    "maxFeatures": 20,
+    "maxFaq": 30,
+    "minPasswordLength": 8,
+    "maxPasswordLength": 256
+  },
+  "allowedImageMimes": ["image/jpeg", "image/png", "image/webp"],
+  "localImageSlots": [
+    "product-front.jpg",
+    "product-side.jpg",
+    "product-back.jpg",
+    "product-wrist.jpg",
+    "product-detail.jpg",
+    "product-extra.jpg"
+  ],
+  "legacyLocalImages": ["product-hero.jpg"],
+  "orderStatuses": ["جديد", "قيد التأكيد", "مؤكد", "قيد التوصيل", "مكتمل", "ملغي"],
+  "rateLimit": {
+    "maxAttempts": 5,
+    "windowMs": 900000,
+    "maxEntries": 2000
+  }
+}

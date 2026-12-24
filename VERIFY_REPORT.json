@@ -1,0 +1,80 @@
+{
+  "project": "product-dashboard",
+  "version": "1.1.0",
+  "generatedAt": "2026-12-24T18:16:27.722Z",
+  "nodeVersion": "v24.13.0",
+  "versionChecks": {
+    "packageJson": "1.1.0",
+    "schemaJson": "1.1.0",
+    "dashboardUiMatches": true,
+    "unified": true
+  },
+  "bundleAudit": {
+    "shippableFileCount": 64,
+    "excludedSensitivePresent": [
+      ".dashboard-auth.json",
+      ".dashboard-https.json",
+      ".dashboard-server.pfx",
+      ".env",
+      ".vercel",
+      "exports",
+      "public/local-dashboard-root.cer"
+    ],
+    "secretFindingsInShippableFiles": [],
+    "cleanShippableCode": true
+  },
+  "tests": {
+    "exitCode": 0,
+    "passed": 13,
+    "failed": 0
+  },
+  "benchmarks": [
+    {
+      "scale": 1000,
+      "matchedRows": 42,
+      "parityOk": true,
+      "legacyFilterMs": 1.53,
+      "indexBuildMs": 1.53,
+      "indexedFilterMs": 0.09,
+      "speedupFactor": 17,
+      "csvExportMs": 5.89,
+      "csvBytes": 6959,
+      "rssMB": 59.43,
+      "heapUsedMB": 6.35
+    },
+    {
+      "scale": 10000,
+      "matchedRows": 417,
+      "parityOk": true,
+      "legacyFilterMs": 11.97,
+      "indexBuildMs": 8.91,
+      "indexedFilterMs": 0.56,
+      "speedupFactor": 21.38,
+      "csvExportMs": 1.7,
+      "csvBytes": 68009,
+      "rssMB": 73.21,
+      "heapUsedMB": 17.3
+    },
+    {
+      "scale": 50000,
+      "matchedRows": 2084,
+      "parityOk": true,
+      "legacyFilterMs": 71.61,
+      "indexBuildMs": 46.95,
+      "indexedFilterMs": 2.41,
+      "speedupFactor": 29.71,
+      "csvExportMs": 6.72,
+      "csvBytes": 341062,
+      "rssMB": 151.66,
+      "heapUsedMB": 48.13
+    }
+  ],
+  "notAutomatedLiveChecks": [
+    "Live Supabase database/storage roundtrip",
+    "Live Vercel serverless deployment routing",
+    "Live Google Apps Script Web App doGet/doPost execution",
+    "Live Gemini API generation with real API key",
+    "Mobile LAN HTTPS CA trust on physical Android/iOS devices",
+    "Live Meta/TikTok Pixel firing on production domain"
+  ]
+}

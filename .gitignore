@@ -3,7 +3,9 @@ node_modules/
 !.env.example
 .vercel/
 .dashboard-auth.json
-.dashboard-auth.json.*.tmp
+*.tmp
 .dashboard-https.json
 .dashboard-server.pfx
 public/local-dashboard-root.cer
+clients/
+exports/
