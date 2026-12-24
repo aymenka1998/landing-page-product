@@ -1488,9 +1488,10 @@
       field(c, 'البريد بالفوتر', 'footerEmail', data.footer?.email, false, 'email');
       field(c, 'العلامة التجارية (اسم المتجر)', 'brand', data.footer?.brand);
       field(c, 'وصف المتجر', 'footerDescription', data.footer?.description, true, 'text', true);
-      field(c, 'إنستغرام', 'instagram', data.footer?.socialLinks?.instagram);
-      field(c, 'X / تويتر', 'twitter', data.footer?.socialLinks?.twitter);
-      field(c, 'تيك توك', 'tiktok', data.footer?.socialLinks?.tiktok);
+      const cleanSocialVal = (v) => (String(v || '').trim() === '#' ? '' : (v || ''));
+      field(c, 'إنستغرام', 'instagram', cleanSocialVal(data.footer?.socialLinks?.instagram));
+      field(c, 'X / تويتر', 'twitter', cleanSocialVal(data.footer?.socialLinks?.twitter));
+      field(c, 'تيك توك', 'tiktok', cleanSocialVal(data.footer?.socialLinks?.tiktok));
     }
 
     function renderCollection(id, key, items, fields) {
@@ -1601,9 +1602,9 @@
         email: val('footerEmail').trim(),
         phone: whatsapp,
         socialLinks: {
-          instagram: val('instagram').trim(),
-          twitter: val('twitter').trim(),
-          tiktok: val('tiktok').trim(),
+          instagram: val('instagram').trim() === '#' ? '' : val('instagram').trim(),
+          twitter: val('twitter').trim() === '#' ? '' : val('twitter').trim(),
+          tiktok: val('tiktok').trim() === '#' ? '' : val('tiktok').trim(),
         },
       };
       data.images = (data.images || []).map((image, i) => ({
