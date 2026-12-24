@@ -1,7 +1,7 @@
 {
   "project": "product-dashboard",
   "version": "1.1.0",
-  "generatedAt": "2026-12-24T18:16:27.722Z",
+  "generatedAt": "2026-12-24T20:23:03.158Z",
   "nodeVersion": "v24.13.0",
   "versionChecks": {
     "packageJson": "1.1.0",
@@ -10,7 +10,7 @@
     "unified": true
   },
   "bundleAudit": {
-    "shippableFileCount": 64,
+    "shippableFileCount": 60,
     "excludedSensitivePresent": [
       ".dashboard-auth.json",
       ".dashboard-https.json",
@@ -33,40 +33,40 @@
       "scale": 1000,
       "matchedRows": 42,
       "parityOk": true,
-      "legacyFilterMs": 1.53,
-      "indexBuildMs": 1.53,
-      "indexedFilterMs": 0.09,
-      "speedupFactor": 17,
-      "csvExportMs": 5.89,
+      "legacyFilterMs": 1.72,
+      "indexBuildMs": 2.09,
+      "indexedFilterMs": 0.1,
+      "speedupFactor": 17.2,
+      "csvExportMs": 6.32,
       "csvBytes": 6959,
-      "rssMB": 59.43,
-      "heapUsedMB": 6.35
+      "rssMB": 58.97,
+      "heapUsedMB": 6.24
     },
     {
       "scale": 10000,
       "matchedRows": 417,
       "parityOk": true,
-      "legacyFilterMs": 11.97,
-      "indexBuildMs": 8.91,
-      "indexedFilterMs": 0.56,
-      "speedupFactor": 21.38,
-      "csvExportMs": 1.7,
+      "legacyFilterMs": 15.98,
+      "indexBuildMs": 11.54,
+      "indexedFilterMs": 0.82,
+      "speedupFactor": 19.49,
+      "csvExportMs": 2.4,
       "csvBytes": 68009,
-      "rssMB": 73.21,
-      "heapUsedMB": 17.3
+      "rssMB": 71.72,
+      "heapUsedMB": 16.67
     },
     {
       "scale": 50000,
       "matchedRows": 2084,
       "parityOk": true,
-      "legacyFilterMs": 71.61,
-      "indexBuildMs": 46.95,
-      "indexedFilterMs": 2.41,
-      "speedupFactor": 29.71,
-      "csvExportMs": 6.72,
+      "legacyFilterMs": 83.27,
+      "indexBuildMs": 53.48,
+      "indexedFilterMs": 3.08,
+      "speedupFactor": 27.04,
+      "csvExportMs": 10,
       "csvBytes": 341062,
-      "rssMB": 151.66,
-      "heapUsedMB": 48.13
+      "rssMB": 151.42,
+      "heapUsedMB": 47.84
     }
   ],
   "notAutomatedLiveChecks": [
