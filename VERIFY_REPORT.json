@@ -1,7 +1,7 @@
 {
   "project": "product-dashboard",
   "version": "1.1.0",
-  "generatedAt": "2026-12-24T20:23:03.158Z",
+  "generatedAt": "2026-12-26T20:11:54.769Z",
   "nodeVersion": "v24.13.0",
   "versionChecks": {
     "packageJson": "1.1.0",
@@ -33,40 +33,40 @@
       "scale": 1000,
       "matchedRows": 42,
       "parityOk": true,
-      "legacyFilterMs": 1.72,
-      "indexBuildMs": 2.09,
-      "indexedFilterMs": 0.1,
-      "speedupFactor": 17.2,
-      "csvExportMs": 6.32,
+      "legacyFilterMs": 1.49,
+      "indexBuildMs": 1.53,
+      "indexedFilterMs": 0.09,
+      "speedupFactor": 16.56,
+      "csvExportMs": 6.73,
       "csvBytes": 6959,
-      "rssMB": 58.97,
-      "heapUsedMB": 6.24
+      "rssMB": 54.65,
+      "heapUsedMB": 6.31
     },
     {
       "scale": 10000,
       "matchedRows": 417,
       "parityOk": true,
-      "legacyFilterMs": 15.98,
-      "indexBuildMs": 11.54,
-      "indexedFilterMs": 0.82,
-      "speedupFactor": 19.49,
-      "csvExportMs": 2.4,
+      "legacyFilterMs": 11.67,
+      "indexBuildMs": 8.67,
+      "indexedFilterMs": 0.49,
+      "speedupFactor": 23.82,
+      "csvExportMs": 1.7,
       "csvBytes": 68009,
-      "rssMB": 71.72,
-      "heapUsedMB": 16.67
+      "rssMB": 68.16,
+      "heapUsedMB": 17.05
     },
     {
       "scale": 50000,
       "matchedRows": 2084,
       "parityOk": true,
-      "legacyFilterMs": 83.27,
-      "indexBuildMs": 53.48,
-      "indexedFilterMs": 3.08,
-      "speedupFactor": 27.04,
-      "csvExportMs": 10,
+      "legacyFilterMs": 69.35,
+      "indexBuildMs": 45.38,
+      "indexedFilterMs": 2,
+      "speedupFactor": 34.67,
+      "csvExportMs": 6.79,
       "csvBytes": 341062,
-      "rssMB": 151.42,
-      "heapUsedMB": 47.84
+      "rssMB": 147.23,
+      "heapUsedMB": 47.95
     }
   ],
   "notAutomatedLiveChecks": [

@@ -101,6 +101,25 @@ test('product-validator blocks XSS URLs, path traversal image srcs, and invalid 
   assert.equal(isSafeUrl('http://localhost:3000', { allowLocalhostHttp: true }), true);
   assert.equal(isSafeSocialLink('https://instagram.com/shop'), true);
   assert.equal(isSafeSocialLink('vbscript:msgbox(1)'), false);
+
+  // Verify all 6 registered templates (including cosmetics) pass cloud metadata validation
+  for (const templateId of ['storedz', 'classic', 'luxury', 'modern', 'medical', 'cosmetics']) {
+    const cloudPayload = {
+      ...base,
+      slug: `sample-${templateId}`,
+      template_id: templateId,
+      theme_color: '#6E8F78',
+      sheet_tab: 'Orders',
+    };
+    assert.equal(validateProductPayload(cloudPayload, { requireCloudMeta: true }).valid, true, `Expected ${templateId} to be valid`);
+  }
+  assert.equal(
+    validateProductPayload(
+      { ...base, slug: 'bad-tpl', template_id: 'unknown-template', theme_color: '#6E8F78', sheet_tab: 'Orders' },
+      { requireCloudMeta: true },
+    ).valid,
+    false,
+  );
 });
 
 test('orders-engine indexed filtering has golden parity with legacy filter across edge cases', () => {

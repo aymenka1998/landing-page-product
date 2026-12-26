@@ -35,6 +35,12 @@ test('dashboard.html includes debounce, indexed search, pagination, rollback, di
   assert.match(html, /href:\s*`tel:\$\{safeTel\}`/);
   assert.match(html, /if \(response\.status === 401\)/);
   assert.match(html, /v1\.1\.0/);
+  assert.match(html, /<option value="cosmetics">Cosmetics — كوسمتيك \/ عناية بالبشرة<\/option>/);
+  assert.equal(
+    (html.match(/<option value="cosmetics">Cosmetics — كوسمتيك \/ عناية بالبشرة<\/option>/g) || []).length,
+    2,
+    'Expected cosmetics option in both templateId and npTemplate selects',
+  );
   // Ensure old unindexed per-keystroke JSON.stringify search is gone
   assert.doesNotMatch(html, /const haystack = JSON\.stringify\(o\)\.toLowerCase\(\)/);
 });

@@ -21,7 +21,7 @@ on conflict (id) do nothing;
 create table if not exists public.products (
   slug text primary key check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   template_id text not null default 'storedz'
-    check (template_id in ('storedz', 'classic', 'luxury', 'modern', 'medical')),
+    check (template_id in ('storedz', 'classic', 'luxury', 'modern', 'medical', 'cosmetics')),
   theme_color text not null default '#0f766e'
     check (theme_color ~ '^#[0-9A-Fa-f]{6}$'),
   sheet_tab text not null default 'Orders'
@@ -31,10 +31,10 @@ create table if not exists public.products (
   updated_at timestamptz not null default now()
 );
 
--- Upgrade existing installations cleanly to accept the 'storedz' template.
+-- Upgrade existing installations cleanly to accept the 'storedz' and 'cosmetics' templates.
 alter table public.products drop constraint if exists products_template_id_check;
 alter table public.products add constraint products_template_id_check
-  check (template_id in ('storedz', 'classic', 'luxury', 'modern', 'medical'));
+  check (template_id in ('storedz', 'classic', 'luxury', 'modern', 'medical', 'cosmetics'));
 alter table public.products alter column template_id set default 'storedz';
 alter table public.products alter column theme_color set default '#0f766e';
 
