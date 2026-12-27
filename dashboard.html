@@ -3110,6 +3110,7 @@
     });
     document.getElementById('blacklistForm').addEventListener('submit', async event => {
       event.preventDefault();
+      const form = event.currentTarget;
       const btn = document.getElementById('blAddBtn');
       btn.disabled = true;
       try {
@@ -3120,7 +3121,7 @@
         });
         const j = await responseJson(r);
         if (!r.ok) throw Error(j.error || 'تعذر إضافة الرقم.');
-        event.currentTarget.reset();
+        form.reset();
         if (securityOverview) securityOverview.blacklist = j.blacklist || [];
         renderBlacklistTable(j.blacklist || []);
         notify(j.message || 'تم حظر الرقم ✅');
@@ -3169,6 +3170,7 @@
     // تغيير كلمة المرور
     document.getElementById('passwordForm').addEventListener('submit', async event => {
       event.preventDefault();
+      const form = event.currentTarget;
       const statusEl = document.getElementById('passwordStatus');
       const btn = document.getElementById('changePasswordBtn');
       const currentPassword = val('currentPassword');
@@ -3203,7 +3205,7 @@
         });
         const result = await response.json().catch(() => null);
         if (!response.ok) throw Error(result?.error || 'تعذر تغيير كلمة المرور.');
-        event.currentTarget.reset();
+        form.reset();
         statusEl.textContent = result?.message || 'تم تغيير كلمة المرور بنجاح ✅';
         statusEl.classList.add('ok');
         notify('تم تغيير كلمة المرور بنجاح ✅');
