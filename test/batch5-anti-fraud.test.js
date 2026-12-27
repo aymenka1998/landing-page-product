@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -15,6 +16,8 @@ const {
   verifyFormToken,
 } = require('../lib/anti-fraud');
 const { createSecurityStore } = require('../lib/security-store');
+const { createSecurityApiHandler } = require('../api/security');
+const { createApp } = require('../server');
 
 const TEST_SECRETS = {
   hmacSecret: 'hmac-test-secret-0123456789abcdef',
@@ -291,4 +294,280 @@ test('Phone normalization treats 0X, +213X, and 00213X as identical in blacklist
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function httpRequest(port, { method = 'GET', reqPath = '/', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const buf = body !== undefined ? Buffer.from(String(body), 'utf8') : null;
+    const finalHeaders = {
+      Connection: 'close',
+      ...headers,
+      ...(buf ? { 'Content-Length': buf.length } : {}),
+    };
+    const req = http.request({ hostname: '127.0.0.1', port, path: reqPath, method, headers: finalHeaders }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        resolve({ status: res.statusCode, headers: res.headers, text, json });
+      });
+    });
+    req.on('error', reject);
+    if (buf) req.write(buf);
+    req.end();
+  });
+}
+
+function makeMockRes() {
+  const res = {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(k, v) { this.headers[k] = v; },
+    status(code) { this.statusCode = code; return this; },
+    json(data) { this.body = data; return this; },
+    end() { return this; },
+  };
+  return res;
+}
+
+test('Phase 2 Express server.js protects all /api/security routes with 401 auth and 403 CSRF', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storedz-sec-http-'));
+  const configPath = path.join(dir, 'product.json');
+  const authPath = path.join(dir, '.dashboard-auth.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    name: 'Test',
+    price: 3500,
+    oldPrice: 4500,
+    cities: ['قالمة'],
+    images: [{ src: '/images/product-front.jpg' }, { src: '/images/product-side.jpg' }],
+  }));
+
+  let sheetCalls = 0;
+  let sheetShouldFail = false;
+  const securityStore = createSecurityStore({
+    useSupabase: false,
+    configPath: path.join(dir, '.security-config.json'),
+    blacklistPath: path.join(dir, '.security-blacklist.json'),
+    blockedOrdersPath: path.join(dir, '.security-blocked-orders.json'),
+    signalsPath: path.join(dir, '.security-signals.json'),
+  });
+
+  const { app, getSetupCode } = createApp({
+    configPath,
+    authPath,
+    securityStore,
+    useSupabase: false,
+    callSheet: async () => {
+      await new Promise((r) => setTimeout(r, 40));
+      if (sheetShouldFail) throw new Error('Simulated Sheets outage');
+      sheetCalls++;
+      return { success: true, orderId: `ORD-RESTORED-${sheetCalls}` };
+    },
+  });
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const port = server.address().port;
+  const origin = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1) Unauthenticated requests to EVERY security route MUST return 401
+    const routes = [
+      ['GET', '/api/security'],
+      ['PUT', '/api/security'],
+      ['POST', '/api/security/blacklist'],
+      ['DELETE', '/api/security/blacklist'],
+      ['POST', '/api/security/restore'],
+      ['DELETE', '/api/security/blocked'],
+    ];
+    for (const [method, reqPath] of routes) {
+      const r = await httpRequest(port, {
+        method,
+        reqPath,
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+        body: method === 'GET' ? undefined : JSON.stringify({ id: 'x', phone: '0550112233' }),
+      });
+      assert.equal(r.status, 401, `Expected 401 unauthenticated for ${method} ${reqPath}`);
+    }
+
+    // Login as admin
+    const setupRes = await httpRequest(port, {
+      method: 'POST',
+      reqPath: '/api/auth/setup',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ setupCode: getSetupCode(), username: 'admin', password: 'Password123!' }),
+    });
+    assert.equal(setupRes.status, 200);
+    const cookie = setupRes.headers['set-cookie'][0].split(';')[0];
+
+    // 2) Authenticated state-changing requests with missing or evil Origin MUST return 403 (CSRF)
+    for (const [method, reqPath] of routes.filter(([m]) => m !== 'GET')) {
+      const rNoOrigin = await httpRequest(port, {
+        method,
+        reqPath,
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ id: 'x', phone: '0550112233' }),
+      });
+      assert.equal(rNoOrigin.status, 403, `Expected 403 missing Origin for ${method} ${reqPath}`);
+
+      const rEvilOrigin = await httpRequest(port, {
+        method,
+        reqPath,
+        headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: 'https://evil.example' },
+        body: JSON.stringify({ id: 'x', phone: '0550112233' }),
+      });
+      assert.equal(rEvilOrigin.status, 403, `Expected 403 cross-origin for ${method} ${reqPath}`);
+    }
+
+    // 3) Double-click / concurrent restore sends order ONLY ONCE
+    const q1 = await securityStore.addBlockedOrder({
+      customer_name: '<img src=x onerror=alert(1)>',
+      phone: '0550112233',
+      city: 'قالمة',
+      product: 'منتج',
+      quantity: 1,
+      total: 3900,
+      block_reason: 'اختبار الاستعادة',
+      risk_score: 100,
+    });
+
+    const [resA, resB] = await Promise.all([
+      httpRequest(port, {
+        method: 'POST',
+        reqPath: '/api/security/restore',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin },
+        body: JSON.stringify({ id: q1.id }),
+      }),
+      httpRequest(port, {
+        method: 'POST',
+        reqPath: '/api/security/restore',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin },
+        body: JSON.stringify({ id: q1.id }),
+      }),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort();
+    assert.deepEqual(statuses, [200, 409]);
+    assert.equal(sheetCalls, 1, 'Restore must never send the same order twice');
+
+    // Third restore attempt also rejected with 409
+    const resC = await httpRequest(port, {
+      method: 'POST',
+      reqPath: '/api/security/restore',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ id: q1.id }),
+    });
+    assert.equal(resC.status, 409);
+    assert.equal(sheetCalls, 1);
+
+    // 4) Failed Sheets send keeps order safely quarantined (rollback) and allows retry
+    const q2 = await securityStore.addBlockedOrder({
+      customer_name: 'عميل حقيقي',
+      phone: '0661223344',
+      city: 'قالمة',
+      product: 'منتج',
+      quantity: 1,
+      total: 3900,
+      block_reason: 'خطأ يدوي',
+      risk_score: 100,
+    });
+    sheetShouldFail = true;
+    const failRes = await httpRequest(port, {
+      method: 'POST',
+      reqPath: '/api/security/restore',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ id: q2.id }),
+    });
+    assert.equal(failRes.status, 502);
+    const afterFail = await securityStore.getBlockedOrderById(q2.id);
+    assert.equal(afterFail.status, 'quarantined', 'Order must remain quarantined when Sheets fails');
+
+    // Retry succeeds once Sheets recovers
+    sheetShouldFail = false;
+    const retryRes = await httpRequest(port, {
+      method: 'POST',
+      reqPath: '/api/security/restore',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin },
+      body: JSON.stringify({ id: q2.id }),
+    });
+    assert.equal(retryRes.status, 200);
+    assert.equal(sheetCalls, 2);
+    const afterRetry = await securityStore.getBlockedOrderById(q2.id);
+    assert.equal(afterRetry.status, 'restored');
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 Vercel api/security.js enforces identical 401 auth, 403 CSRF, and restore idempotency', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storedz-sec-vercel-'));
+  try {
+    const store = createSecurityStore({
+      useSupabase: false,
+      configPath: path.join(dir, '.security-config.json'),
+      blacklistPath: path.join(dir, '.security-blacklist.json'),
+      blockedOrdersPath: path.join(dir, '.security-blocked-orders.json'),
+      signalsPath: path.join(dir, '.security-signals.json'),
+    });
+
+    let calls = 0;
+    const unauthHandler = createSecurityApiHandler({
+      getAdminFn: async () => null,
+      sameOriginFn: () => true,
+      store,
+      callSheet: async () => ({ success: true }),
+    });
+
+    for (const [method, action] of [['GET', ''], ['PUT', ''], ['POST', 'blacklist'], ['DELETE', 'blacklist'], ['POST', 'restore'], ['DELETE', 'blocked']]) {
+      const res = makeMockRes();
+      await unauthHandler({ method, query: action ? { action } : {}, body: {} }, res);
+      assert.equal(res.statusCode, 401, `Vercel handler expected 401 for ${method} action=${action}`);
+    }
+
+    const csrfFailHandler = createSecurityApiHandler({
+      getAdminFn: async () => ({ email: 'admin@test.dz' }),
+      sameOriginFn: () => false,
+      store,
+      callSheet: async () => ({ success: true }),
+    });
+    for (const [method, action] of [['PUT', ''], ['POST', 'blacklist'], ['DELETE', 'blacklist'], ['POST', 'restore'], ['DELETE', 'blocked']]) {
+      const res = makeMockRes();
+      await csrfFailHandler({ method, query: action ? { action } : {}, body: {} }, res);
+      assert.equal(res.statusCode, 403, `Vercel handler expected 403 CSRF for ${method} action=${action}`);
+    }
+
+    const authHandler = createSecurityApiHandler({
+      getAdminFn: async () => ({ email: 'admin@test.dz' }),
+      sameOriginFn: () => true,
+      store,
+      callSheet: async () => {
+        calls++;
+        return { success: true, orderId: 'V-ORD-1' };
+      },
+    });
+    const q = await store.addBlockedOrder({ customer_name: 'أمين', phone: '0551234567', city: 'قالمة', total: 4000 });
+    const r1 = makeMockRes();
+    const r2 = makeMockRes();
+    await Promise.all([
+      authHandler({ method: 'POST', query: { action: 'restore' }, body: { id: q.id } }, r1),
+      authHandler({ method: 'POST', query: { action: 'restore' }, body: { id: q.id } }, r2),
+    ]);
+    assert.deepEqual([r1.statusCode, r2.statusCode].sort(), [200, 409]);
+    assert.equal(calls, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 dashboard.html uses zero innerHTML (XSS-safe customer rendering)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'dashboard.html'), 'utf8');
+  assert.doesNotMatch(html, /\.innerHTML\s*=/);
+  assert.match(html, /id="antifraud"/);
+  assert.match(html, /id="blockedOrdersRows"/);
+  assert.match(html, /id="blacklistRows"/);
 });

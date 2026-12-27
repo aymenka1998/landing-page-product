@@ -680,6 +680,26 @@
       border-radius: 8px;
       white-space: nowrap;
     }
+    .risk-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .risk-badge.safe { background: #ecfdf5; color: #0f766e; border: 1px solid #a7f3d0; }
+    .risk-badge.review { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+    .risk-badge.high { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .layer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0 16px;
+    }
+    @media (max-width: 820px) {
+      .layer-grid { grid-template-columns: 1fr; }
+    }
 
     @media (max-width: 820px) {
       .sidebar {
@@ -1087,6 +1107,7 @@
                   <th>التوصيل</th>
                   <th>الإجمالي</th>
                   <th>الشحن / التتبع</th>
+                  <th>الأمان</th>
                   <th>الحالة</th>
                 </tr>
               </thead>
@@ -1096,6 +1117,148 @@
           <div id="ordersPagination" class="actions" style="margin-top:12px" hidden>
             <button id="loadMoreOrders" type="button" class="secondary">عرض المزيد من الطلبات</button>
             <span id="ordersShowing" class="notice" style="margin:0"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- قسم الحماية من الطلبات الوهمية -->
+      <section class="section" id="antifraud">
+        <div class="card">
+          <div class="top">
+            <div>
+              <h3>🛡️ الحماية من الطلبات الوهمية (Anti-Fraud)</h3>
+              <p class="notice" style="margin-bottom:0">تحكم كامل في طبقات الحماية. كل الإعدادات والحدود محفوظة على الخادم فقط ولا تُعرض للعامة.</p>
+            </div>
+            <div class="actions">
+              <span id="afModeBadge" class="cred-badge">وضع المراقبة</span>
+              <button id="refreshAntiFraud" type="button" class="secondary">🔄 تحديث</button>
+            </div>
+          </div>
+
+          <div class="shipping-guide">
+            <strong>قواعد الأمان المطبّقة تلقائياً:</strong><br>
+            • <strong>وضع المراقبة (الافتراضي):</strong> يسجّل درجة الخطورة والأسباب دون رفض أو حظر تلقائي؛ الحظر اليدوي فقط يعمل.<br>
+            • <strong>لا حظر بسبب IP وحده أبداً:</strong> بصمة IP تُحسب بـ <code>HMAC-SHA256</code> بمفتاح سري وتُستخدم كإشارة تنبيه فقط لحماية مشتركي شبكات 4G.<br>
+            • <strong>التوقيع المنتهي أو فشل Turnstile وحده:</strong> يضع وسم «يحتاج تدقيق» فقط ولا يحظر الطلب أبداً، وإذا تعطل أي فحص يُقبل الطلب للتدقيق (Fail-Open).<br>
+            • <strong>الحظر الصامت:</strong> الطلب المحظور لا يُرسل لـ Google Sheets ولا يطلق البيكسل، بل يُحفظ هنا في «قائمة المحظورة» للمراجعة أو الاستعادة.
+          </div>
+
+          <div class="grid">
+            <div class="field full">
+              <label for="afMode">وضع التشغيل</label>
+              <select id="afMode" style="max-width:none;width:100%">
+                <option value="monitor">وضع المراقبة (Monitor) — يسجّل درجة الخطورة فقط + الحظر اليدوي يعمل (موصى به للبداية)</option>
+                <option value="enforce">وضع الحماية النشطة (Enforce) — حظر صامت للبوتات والأنماط المؤكدة ← قائمة المحظورة</option>
+              </select>
+            </div>
+          </div>
+
+          <h4 style="margin-top:16px">التحكم الفردي في كل طبقة حماية</h4>
+          <div class="layer-grid">
+            <label class="toggle-field" for="afLayerHmacTiming">
+              <input id="afLayerHmacTiming" type="checkbox" checked>
+              <span>1. توقيع النموذج وزمن الملء (HMAC + سرعة الإرسال)</span>
+            </label>
+            <label class="toggle-field" for="afLayerHoneypot">
+              <input id="afLayerHoneypot" type="checkbox" checked>
+              <span>2. حقل الفخ المخفي (Honeypot للبوتات)</span>
+            </label>
+            <label class="toggle-field" for="afLayerRateSignals">
+              <input id="afLayerRateSignals" type="checkbox" checked>
+              <span>3. رصد تكرار الشبكة والهاتف (إشارة تنبيه فقط)</span>
+            </label>
+            <label class="toggle-field" for="afLayerPatterns">
+              <input id="afLayerPatterns" type="checkbox" checked>
+              <span>4. كاشف الأرقام والأسماء الوهمية (0555555555 / test)</span>
+            </label>
+            <label class="toggle-field" for="afLayerManualBlacklist">
+              <input id="afLayerManualBlacklist" type="checkbox" checked>
+              <span>5. القائمة السوداء اليدوية (تعمل حتى في وضع المراقبة)</span>
+            </label>
+            <label class="toggle-field" for="afLayerTurnstile">
+              <input id="afLayerTurnstile" type="checkbox">
+              <span>6. Cloudflare Turnstile الخفي (اختياري — فشله وحده = تدقيق)</span>
+            </label>
+          </div>
+
+          <div class="grid">
+            <div class="field">
+              <label for="afMinFillMs">أقل زمن ملء بشري (مللي ثانية)</label>
+              <input id="afMinFillMs" type="number" min="500" max="30000" value="2500">
+            </div>
+            <div class="field">
+              <label for="afIpHourlyWarn">عتبة تنبيه نفس الشبكة خلال ساعة (تنبيه فقط)</label>
+              <input id="afIpHourlyWarn" type="number" min="1" max="100" value="3">
+            </div>
+            <div class="field">
+              <label for="afPhoneDailyWarn">عتبة تنبيه تكرار الهاتف خلال 24 ساعة</label>
+              <input id="afPhoneDailyWarn" type="number" min="1" max="50" value="2">
+            </div>
+            <div class="field">
+              <label for="afEnforceThreshold">عتبة الحظر التلقائي في وضع Enforce (من 100)</label>
+              <input id="afEnforceThreshold" type="number" min="40" max="100" value="75">
+            </div>
+            <div class="field" id="afTurnstileSiteWrap" hidden>
+              <label for="afTurnstileSiteKey">Cloudflare Turnstile Site Key (العام فقط)</label>
+              <input id="afTurnstileSiteKey" type="text" dir="ltr" autocomplete="off" placeholder="0x4AAAAAAA...">
+            </div>
+            <div class="field" id="afTurnstileSecretWrap" hidden>
+              <label for="afTurnstileSecretKey">Cloudflare Turnstile Secret Key (سري على الخادم)</label>
+              <input id="afTurnstileSecretKey" type="password" dir="ltr" autocomplete="off" placeholder="اتركه فارغاً للإبقاء على المفتاح المحفوظ">
+            </div>
+          </div>
+
+          <div class="actions" style="margin-top:16px">
+            <button id="saveAntiFraud" type="button">💾 حفظ إعدادات الحماية</button>
+            <button id="clearTurnstileSecret" type="button" class="secondary" hidden>🗑️ مسح مفتاح Turnstile السري</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🚫 القائمة السوداء اليدوية (توحّد 0X و +213X و 00213X)</h3>
+          <form id="blacklistForm" class="row" style="margin-top:0">
+            <input id="blPhone" type="tel" dir="ltr" required placeholder="05XX / +2135XX / 002135XX" style="max-width:240px">
+            <input id="blReason" type="text" maxlength="200" placeholder="سبب الحظر (مثال: طلبات وهمية متكررة)">
+            <button id="blAddBtn" type="submit">🚫 حظر الرقم</button>
+          </form>
+          <div class="table-wrap">
+            <table class="wilaya-table" style="min-width:560px">
+              <thead>
+                <tr>
+                  <th>رقم الهاتف</th>
+                  <th>سبب الحظر</th>
+                  <th>تاريخ الإضافة</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="blacklistRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="top">
+            <div>
+              <h3>📥 الطلبات المحظورة للمراجعة (Quarantine)</h3>
+              <p id="blockedOrdersSummary" class="notice" style="margin-bottom:0">لا توجد طلبات محظورة حالياً.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="orders-table" style="min-width:980px">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>العميل</th>
+                  <th>الهاتف</th>
+                  <th>الولاية والعنوان</th>
+                  <th>المنتج والإجمالي</th>
+                  <th>درجة الخطورة وسبب الحظر</th>
+                  <th>الحالة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="blockedOrdersRows"></tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -1184,6 +1347,7 @@
     let shippingCredStatus = { hasApiId: false, hasApiToken: false, apiIdMasked: '', apiTokenMasked: '', source: 'none' };
     let shippingPresets = {};
     let shippingDirty = false;
+    let securityOverview = null;
     const imageLabels = ['الصورة الرئيسية', 'الصورة 2', 'الصورة 3', 'الصورة 4', 'الصورة 5', 'الصورة 6'];
     const navItems = [
       ['product', '📦 المنتج'],
@@ -1191,6 +1355,7 @@
       ['cities', '🚚 التوصيل والولايات (69)'],
       ['contact', '📞 التواصل'],
       ['orders', '🧾 الطلبات'],
+      ['antifraud', '🛡️ الحماية من الوهمي'],
       ['security', '🔑 كلمة المرور'],
     ];
 
@@ -1322,7 +1487,7 @@
       if (!filtered.length) {
         pagination.hidden = true;
         const tr = el('tr');
-        const td = el('td', { colspan: '12', style: 'padding:22px;text-align:center;color:#64748b' }, orders.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد طلبات أو لم يتم إعداد الاتصال بعد.');
+        const td = el('td', { colspan: '13', style: 'padding:22px;text-align:center;color:#64748b' }, orders.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد طلبات أو لم يتم إعداد الاتصال بعد.');
         tr.append(td);
         body.append(tr);
         return;
@@ -1340,6 +1505,9 @@
         const hasDeliveryType = rawDeliveryType !== '—' && rawDeliveryType !== '';
         const rawShippingFee = orderValue(order, ['shippingFee', 'shipping_fee', 'سعر التوصيل', 'تكلفة التوصيل']);
         const rawTracking = orderValue(order, ['trackingCode', 'tracking', 'رقم التتبع']);
+        const rawRiskScore = orderValue(order, ['riskScore', 'risk_score', 'درجة الخطورة']);
+        const rawRiskLabel = orderValue(order, ['riskLabel', 'risk_label', 'حالة الأمان']);
+        const rawRiskReasons = orderValue(order, ['riskReasons', 'risk_reasons', 'أسباب التنبيه']);
         const vals = [
           formatOrderDate(String(orderValue(order, ['timestamp', 'date', 'createdAt', 'التاريخ', 'تاريخ الطلب']))),
           formatOrderId(rawOrderId),
@@ -1352,6 +1520,7 @@
           '__DELIVERY__',
           orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
           '__TRACKING__',
+          '__RISK__',
         ];
 
         vals.forEach(value => {
@@ -1386,6 +1555,24 @@
               dispatchBtn.addEventListener('click', () => dispatchOrder(order, dispatchBtn));
               td.append(dispatchBtn);
             }
+          } else if (value === '__RISK__') {
+            const wrap = el('div', { style: 'display:flex;flex-direction:column;gap:5px;align-items:flex-start' });
+            if (rawRiskScore !== '—' || rawRiskLabel !== '—') {
+              const numScore = Number(rawRiskScore);
+              const cls = Number.isFinite(numScore) && numScore >= 65 ? 'high' : (String(rawRiskLabel).includes('تدقيق') || (Number.isFinite(numScore) && numScore >= 25) ? 'review' : 'safe');
+              const labelText = rawRiskLabel !== '—'
+                ? `${rawRiskLabel}${rawRiskScore !== '—' ? ` (${rawRiskScore})` : ''}`
+                : `خطورة ${rawRiskScore}`;
+              const badge = el('span', { class: `risk-badge ${cls}` }, labelText);
+              if (rawRiskReasons !== '—') badge.title = String(rawRiskReasons);
+              wrap.append(badge);
+            }
+            if (rawPhone && rawPhone !== '—') {
+              const blockBtn = el('button', { type: 'button', class: 'secondary dispatch-btn', style: 'font-size:11.5px;padding:4px 8px' }, '🚫 حظر الرقم');
+              blockBtn.addEventListener('click', () => quickBlockPhone(rawPhone, blockBtn));
+              wrap.append(blockBtn);
+            }
+            td.append(wrap);
           } else {
             td.textContent = String(value);
           }
@@ -2641,6 +2828,302 @@
       notify(`تم تحديث أسعار ${visible.length} ولاية. اضغط «حفظ إعدادات وأسعار التوصيل» للاعتماد.`);
     });
 
+    // إدارة الحماية من الطلبات الوهمية (XSS-safe DOM rendering)
+    function updateTurnstileVisibility() {
+      const enabled = checkedVal('afLayerTurnstile');
+      document.getElementById('afTurnstileSiteWrap').hidden = !enabled;
+      document.getElementById('afTurnstileSecretWrap').hidden = !enabled;
+    }
+
+    function renderBlacklistTable(items) {
+      const body = document.getElementById('blacklistRows');
+      body.replaceChildren();
+      const list = Array.isArray(items) ? items : [];
+      if (!list.length) {
+        const tr = el('tr');
+        tr.append(el('td', { colspan: '4', style: 'padding:18px;text-align:center;color:#64748b' }, 'لا توجد أرقام محظورة حالياً.'));
+        body.append(tr);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      list.forEach(entry => {
+        const tr = el('tr');
+        const tdPhone = el('td', { dir: 'ltr', style: 'font-weight:700' }, String(entry.phone || ''));
+        const tdReason = el('td', {}, String(entry.reason || '—'));
+        const tdDate = el('td', {}, formatOrderDate(String(entry.created_at || '—')));
+        const tdAction = el('td');
+        const removeBtn = el('button', { type: 'button', class: 'secondary dispatch-btn' }, 'إزالة الحظر');
+        removeBtn.addEventListener('click', async () => {
+          if (!confirm(`إزالة الرقم ${entry.phone} من القائمة السوداء؟`)) return;
+          removeBtn.disabled = true;
+          try {
+            const r = await fetch(API + '/security/blacklist', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: entry.phone, id: entry.id }),
+            });
+            const j = await responseJson(r);
+            if (!r.ok) throw Error(j.error || 'تعذرت إزالة الرقم.');
+            if (securityOverview) securityOverview.blacklist = j.blacklist || [];
+            renderBlacklistTable(j.blacklist || []);
+            notify(j.message || 'تمت إزالة الرقم ✅');
+          } catch (err) {
+            notify(err.message || 'تعذرت إزالة الرقم.', true);
+            removeBtn.disabled = false;
+          }
+        });
+        tdAction.append(removeBtn);
+        tr.append(tdPhone, tdReason, tdDate, tdAction);
+        frag.append(tr);
+      });
+      body.append(frag);
+    }
+
+    function renderBlockedOrdersTable(items) {
+      const body = document.getElementById('blockedOrdersRows');
+      body.replaceChildren();
+      const list = Array.isArray(items) ? items : [];
+      const pendingCount = list.filter(x => x.status === 'quarantined').length;
+      document.getElementById('blockedOrdersSummary').textContent = list.length
+        ? `إجمالي السجل: ${list.length} طلب (${pendingCount} بانتظار المراجعة)`
+        : 'لا توجد طلبات محظورة حالياً.';
+
+      if (!list.length) {
+        const tr = el('tr');
+        tr.append(el('td', { colspan: '8', style: 'padding:20px;text-align:center;color:#64748b' }, 'قائمة المحظورة فارغة حالياً.'));
+        body.append(tr);
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      list.forEach(item => {
+        const tr = el('tr');
+        tr.style.borderTop = '1px solid #e2e8f0';
+
+        const tdDate = el('td', { style: 'padding:10px' }, formatOrderDate(String(item.created_at || '—')));
+        const tdName = el('td', { style: 'padding:10px;font-weight:700' }, String(item.customer_name || '—'));
+        const tdPhone = el('td', { style: 'padding:10px', dir: 'ltr' }, String(item.phone || '—'));
+
+        const tdLoc = el('td', { style: 'padding:10px' });
+        tdLoc.append(el('div', { style: 'font-weight:700' }, String(item.city || '—')));
+        if (item.address) tdLoc.append(el('div', { style: 'font-size:12px;color:#64748b' }, String(item.address)));
+
+        const tdProd = el('td', { style: 'padding:10px' });
+        tdProd.append(el('div', {}, `${String(item.product || '—')} × ${Number(item.quantity || 1)}`));
+        tdProd.append(el('div', { style: 'font-size:12.5px;font-weight:700;color:#0f766e' }, `${Number(item.total || 0)} د.ج`));
+
+        const tdRisk = el('td', { style: 'padding:10px;max-width:260px' });
+        tdRisk.append(el('span', { class: 'risk-badge high' }, `خطورة ${Number(item.risk_score || 0)}/100`));
+        tdRisk.append(el('div', { style: 'font-size:12.5px;margin-top:4px;font-weight:700;color:#991b1b' }, String(item.block_reason || 'محظور للمراجعة')));
+        if (Array.isArray(item.risk_reasons) && item.risk_reasons.length) {
+          const ul = el('div', { style: 'font-size:12px;color:#475569;margin-top:3px' }, item.risk_reasons.join(' • '));
+          tdRisk.append(ul);
+        }
+
+        const tdStatus = el('td', { style: 'padding:10px' });
+        const isRestored = item.status === 'restored';
+        tdStatus.append(el('span', { class: `risk-badge ${isRestored ? 'safe' : 'review'}` }, isRestored ? 'تمت الاستعادة ✓' : 'محظور للمراجعة'));
+
+        const tdActions = el('td', { style: 'padding:10px' });
+        const actionsWrap = el('div', { class: 'actions' });
+        if (!isRestored) {
+          const restoreBtn = el('button', { type: 'button', class: 'publish dispatch-btn' }, '✅ استعادة وإرسال');
+          restoreBtn.addEventListener('click', async () => {
+            if (restoreBtn.disabled) return;
+            if (!confirm(`استعادة طلب «${String(item.customer_name || item.phone || '')}» وإرساله إلى جدول الطلبات؟`)) return;
+            restoreBtn.disabled = true;
+            restoreBtn.textContent = 'جارٍ الاستعادة…';
+            try {
+              const r = await fetch(API + '/security/restore', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: item.id }),
+              });
+              const j = await responseJson(r);
+              if (!r.ok) throw Error(j.error || 'تعذرت استعادة الطلب.');
+              if (securityOverview) securityOverview.blockedOrders = j.blockedOrders || [];
+              renderBlockedOrdersTable(j.blockedOrders || []);
+              notify(j.message || 'تمت استعادة الطلب بنجاح ✅');
+            } catch (err) {
+              notify(err.message || 'تعذرت استعادة الطلب. بقي الطلب في القائمة المحظورة.', true);
+              restoreBtn.disabled = false;
+              restoreBtn.textContent = '✅ استعادة وإرسال';
+            }
+          });
+          actionsWrap.append(restoreBtn);
+        }
+
+        const delBtn = el('button', { type: 'button', class: 'secondary dispatch-btn' }, '🗑️ حذف');
+        delBtn.addEventListener('click', async () => {
+          if (!confirm('حذف هذا السجل نهائياً من قائمة المحظورة؟')) return;
+          delBtn.disabled = true;
+          try {
+            const r = await fetch(API + '/security/blocked', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: item.id }),
+            });
+            const j = await responseJson(r);
+            if (!r.ok) throw Error(j.error || 'تعذر حذف الطلب المحظور.');
+            if (securityOverview) securityOverview.blockedOrders = j.blockedOrders || [];
+            renderBlockedOrdersTable(j.blockedOrders || []);
+            notify(j.message || 'تم حذف السجل ✅');
+          } catch (err) {
+            notify(err.message || 'تعذر حذف السجل.', true);
+            delBtn.disabled = false;
+          }
+        });
+        actionsWrap.append(delBtn);
+        tdActions.append(actionsWrap);
+
+        tr.append(tdDate, tdName, tdPhone, tdLoc, tdProd, tdRisk, tdStatus, tdActions);
+        frag.append(tr);
+      });
+      body.append(frag);
+    }
+
+    function renderAntiFraudSection() {
+      if (!securityOverview || !securityOverview.settings) return;
+      const s = securityOverview.settings;
+      const st = securityOverview.secretsStatus || {};
+      const layers = s.layers || {};
+
+      document.getElementById('afMode').value = s.mode === 'enforce' ? 'enforce' : 'monitor';
+      const badge = document.getElementById('afModeBadge');
+      badge.textContent = s.mode === 'enforce' ? 'وضع الحماية النشطة (Enforce)' : 'وضع المراقبة (Monitor)';
+      badge.className = s.mode === 'enforce' ? 'cred-badge' : 'cred-badge empty';
+
+      document.getElementById('afLayerHmacTiming').checked = layers.hmacTiming !== false;
+      document.getElementById('afLayerHoneypot').checked = layers.honeypot !== false;
+      document.getElementById('afLayerRateSignals').checked = layers.rateSignals !== false;
+      document.getElementById('afLayerPatterns').checked = layers.patternHeuristics !== false;
+      document.getElementById('afLayerManualBlacklist').checked = layers.manualBlacklist !== false;
+      document.getElementById('afLayerTurnstile').checked = Boolean(layers.turnstile);
+
+      document.getElementById('afMinFillMs').value = s.minFillMs ?? 2500;
+      document.getElementById('afIpHourlyWarn').value = s.ipHourlyWarnThreshold ?? 3;
+      document.getElementById('afPhoneDailyWarn').value = s.phoneDailyWarnThreshold ?? 2;
+      document.getElementById('afEnforceThreshold').value = s.enforceBlockThreshold ?? 75;
+      document.getElementById('afTurnstileSiteKey').value = s.turnstileSiteKey || '';
+      document.getElementById('afTurnstileSecretKey').value = '';
+      document.getElementById('afTurnstileSecretKey').placeholder = st.hasTurnstileSecret
+        ? `محفوظ (${st.turnstileSecretMasked}) — اتركه فارغاً للإبقاء عليه`
+        : 'أدخل Secret Key من Cloudflare Turnstile';
+      document.getElementById('clearTurnstileSecret').hidden = !st.hasTurnstileSecret;
+
+      updateTurnstileVisibility();
+      renderBlacklistTable(securityOverview.blacklist || []);
+      renderBlockedOrdersTable(securityOverview.blockedOrders || []);
+    }
+
+    async function loadAntiFraud() {
+      try {
+        const r = await fetch(API + '/security', { cache: 'no-store' });
+        if (r.status === 401) return;
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر تحميل إعدادات الحماية.');
+        securityOverview = j;
+        renderAntiFraudSection();
+      } catch (err) {
+        notify(err.message || 'تعذر تحميل قسم الحماية.', true);
+      }
+    }
+
+    async function saveAntiFraudSettings({ clearTurnstileSecret = false } = {}) {
+      const btn = document.getElementById('saveAntiFraud');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ الحفظ…';
+      try {
+        const payload = {
+          settings: {
+            mode: val('afMode') === 'enforce' ? 'enforce' : 'monitor',
+            layers: {
+              hmacTiming: checkedVal('afLayerHmacTiming'),
+              honeypot: checkedVal('afLayerHoneypot'),
+              rateSignals: checkedVal('afLayerRateSignals'),
+              patternHeuristics: checkedVal('afLayerPatterns'),
+              manualBlacklist: checkedVal('afLayerManualBlacklist'),
+              turnstile: checkedVal('afLayerTurnstile'),
+            },
+            minFillMs: Number(val('afMinFillMs')) || 2500,
+            ipHourlyWarnThreshold: Number(val('afIpHourlyWarn')) || 3,
+            phoneDailyWarnThreshold: Number(val('afPhoneDailyWarn')) || 2,
+            enforceBlockThreshold: Number(val('afEnforceThreshold')) || 75,
+            turnstileSiteKey: val('afTurnstileSiteKey').trim(),
+          },
+          turnstileSecretKey: val('afTurnstileSecretKey').trim() || undefined,
+          clearTurnstileSecret,
+        };
+        const r = await fetch(API + '/security', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر حفظ إعدادات الحماية.');
+        securityOverview = { ...(securityOverview || {}), settings: j.settings, secretsStatus: j.secretsStatus };
+        renderAntiFraudSection();
+        notify(j.message || 'تم حفظ إعدادات الحماية ✅');
+      } catch (err) {
+        notify(err.message || 'تعذر حفظ إعدادات الحماية.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 حفظ إعدادات الحماية';
+      }
+    }
+
+    async function quickBlockPhone(phone, btn) {
+      if (!confirm(`حظر رقم الهاتف ${phone} وإضافته إلى القائمة السوداء اليدوية؟`)) return;
+      btn.disabled = true;
+      try {
+        const r = await fetch(API + '/security/blacklist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, reason: 'حظر يدوي من جدول الطلبات' }),
+        });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر حظر الرقم.');
+        if (securityOverview) {
+          securityOverview.blacklist = j.blacklist || [];
+          renderBlacklistTable(securityOverview.blacklist);
+        }
+        notify(j.message || 'تم حظر الرقم ✅');
+      } catch (err) {
+        notify(err.message || 'تعذر حظر الرقم.', true);
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('afLayerTurnstile').addEventListener('change', updateTurnstileVisibility);
+    document.getElementById('saveAntiFraud').addEventListener('click', () => saveAntiFraudSettings());
+    document.getElementById('refreshAntiFraud').addEventListener('click', () => loadAntiFraud());
+    document.getElementById('clearTurnstileSecret').addEventListener('click', () => {
+      if (!confirm('هل تريد مسح مفتاح Turnstile السري؟')) return;
+      saveAntiFraudSettings({ clearTurnstileSecret: true });
+    });
+    document.getElementById('blacklistForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const btn = document.getElementById('blAddBtn');
+      btn.disabled = true;
+      try {
+        const r = await fetch(API + '/security/blacklist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: val('blPhone'), reason: val('blReason') }),
+        });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر إضافة الرقم.');
+        event.currentTarget.reset();
+        if (securityOverview) securityOverview.blacklist = j.blacklist || [];
+        renderBlacklistTable(j.blacklist || []);
+        notify(j.message || 'تم حظر الرقم ✅');
+      } catch (err) {
+        notify(err.message || 'تعذر إضافة الرقم.', true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     // الطلبات
     document.getElementById('refreshOrders').addEventListener('click', () => loadOrders());
     document.getElementById('exportOrdersCsv').addEventListener('click', exportOrdersCsv);
@@ -2736,6 +3219,7 @@
         b.classList.add('active');
         document.getElementById('title').textContent = label;
         if (id === 'orders') startOrderPolling();
+        if (id === 'antifraud') loadAntiFraud();
       });
       document.getElementById('nav').append(b);
     });

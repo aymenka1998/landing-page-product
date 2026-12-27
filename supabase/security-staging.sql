@@ -69,7 +69,7 @@ create table if not exists public.blocked_orders (
   risk_score integer not null default 0,
   risk_reasons jsonb not null default '[]'::jsonb,
   ip_hash text not null default '',
-  status text not null default 'quarantined' check (status in ('quarantined', 'restored')),
+  status text not null default 'quarantined' check (status in ('quarantined', 'restoring', 'restored')),
   order_payload jsonb not null default '{}'::jsonb
 );
 

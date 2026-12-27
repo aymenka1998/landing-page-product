@@ -31,6 +31,8 @@ const {
 const { createShippingStore } = require('./lib/shipping-store');
 const { buildCredentialsStatus, validateShippingSettings } = require('./lib/shipping');
 const { CARRIER_PRESETS, dispatchOrderToCarrier, syncCarrierFees } = require('./lib/carriers');
+const { createSecurityStore } = require('./lib/security-store');
+const { createSecurityHandlers } = require('./lib/security-handlers');
 
 const runFile = promisify(execFile);
 const scrypt = promisify(crypto.scrypt);
@@ -117,6 +119,7 @@ function createApp(options = {}) {
   const IMAGES_DIR = options.imagesDir || path.join(LANDING_PROJECT, 'public', 'images');
   const AUTH_PATH = options.authPath || path.join(__dirname, '.dashboard-auth.json');
   const SHIPPING_SECRETS_PATH = options.shippingSecretsPath || path.join(path.dirname(AUTH_PATH), '.shipping-secrets.json');
+  const SECURITY_DIR = options.securityDir || path.dirname(AUTH_PATH);
   const ALLOWED_IMAGES = schema.localImageSlots;
   const MAX_IMAGE_BYTES = schema.limits.maxImageBytes;
   const imageTypes = new Set(schema.allowedImageMimes);
@@ -137,6 +140,19 @@ function createApp(options = {}) {
     shippingBackupPath: SHIPPING_BACKUP_PATH,
     secretsPath: SHIPPING_SECRETS_PATH,
     supabaseRest,
+  });
+  const securityStore = options.securityStore || createSecurityStore({
+    useSupabase,
+    configPath: path.join(SECURITY_DIR, '.security-config.json'),
+    blacklistPath: path.join(SECURITY_DIR, '.security-blacklist.json'),
+    blockedOrdersPath: path.join(SECURITY_DIR, '.security-blocked-orders.json'),
+    signalsPath: path.join(SECURITY_DIR, '.security-signals.json'),
+    supabaseRest,
+  });
+  const securityHandlers = createSecurityHandlers({
+    store: securityStore,
+    callSheet,
+    withLock: (key, fn) => lock.withLock(key, fn),
   });
   const runGit = options.runGit || ((args) => runFile('git', args, { cwd: LANDING_PROJECT, windowsHide: true }));
   const rateLimiter = createRateLimiter(schema.rateLimit);
@@ -929,6 +945,62 @@ function createApp(options = {}) {
       });
     } catch (error) {
       return res.status(error.status || 502).json({ error: error.message || 'تعذر إرسال الطلب إلى شركة التوصيل.' });
+    }
+  });
+
+  app.get('/api/security', async (_req, res) => {
+    setNoStore(res);
+    try {
+      return res.json(await securityHandlers.getOverview());
+    } catch (error) {
+      return res.status(error.status || 503).json({ error: error.message || 'تعذر تحميل إعدادات الحماية.' });
+    }
+  });
+
+  app.put('/api/security', async (req, res) => {
+    setNoStore(res);
+    try {
+      return res.json(await securityHandlers.updateSettings(req.body || {}));
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر حفظ إعدادات الحماية.' });
+    }
+  });
+
+  app.post('/api/security/blacklist', async (req, res) => {
+    setNoStore(res);
+    try {
+      return res.json(await securityHandlers.addBlacklist(req.body || {}));
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر إضافة الرقم إلى القائمة السوداء.' });
+    }
+  });
+
+  app.delete('/api/security/blacklist', async (req, res) => {
+    setNoStore(res);
+    try {
+      const target = req.body?.phone || req.body?.id || req.query?.phone || req.query?.id || '';
+      return res.json(await securityHandlers.removeBlacklist(target));
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر إزالة الرقم من القائمة السوداء.' });
+    }
+  });
+
+  app.post('/api/security/restore', async (req, res) => {
+    setNoStore(res);
+    try {
+      return res.json(await securityHandlers.restoreBlockedOrder(req.body?.id || ''));
+    } catch (error) {
+      return res.status(error.status || 502).json({ error: error.message || 'تعذرت استعادة الطلب.' });
+    }
+  });
+
+  app.delete('/api/security/blocked', async (req, res) => {
+    setNoStore(res);
+    try {
+      const target = req.body?.id || req.query?.id || '';
+      return res.json(await securityHandlers.deleteBlockedOrder(target));
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر حذف الطلب المحظور.' });
     }
   });
 
