@@ -567,6 +567,10 @@ function createApp(options = {}) {
   app.put('/api/product', async (req, res) => {
     setNoStore(res);
     const data = req.body;
+    const applyLandingUrlToAll = Boolean(data?.applyLandingUrlToAll);
+    if (data && typeof data === 'object' && 'applyLandingUrlToAll' in data) {
+      delete data.applyLandingUrlToAll;
+    }
     if (useSupabase) {
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
       const validation = validateProductPayload(data, {
@@ -596,6 +600,26 @@ function createApp(options = {}) {
           if (response.status === 409) return res.status(409).json({ error: 'رابط المنتج مستخدم بالفعل. اختر slug آخر.' });
           if (!response.ok) return res.status(502).json({ error: 'تعذر حفظ بيانات المنتج في Supabase.' });
           if (!updatedRows?.length) return res.status(404).json({ error: 'المنتج غير موجود.' });
+          if (applyLandingUrlToAll && typeof data.landingUrl === 'string' && data.landingUrl.trim()) {
+            const targetLandingUrl = data.landingUrl.trim().replace(/\/+$/, '');
+            const listRes = await supabaseRest('products?select=slug,data');
+            const allRows = await listRes.json().catch(() => null);
+            if (listRes.ok && Array.isArray(allRows)) {
+              const nowIso = new Date().toISOString();
+              for (const row of allRows) {
+                if (!row?.slug || row.slug === data.slug || !row.data || typeof row.data !== 'object') continue;
+                await supabaseRest(`products?slug=eq.${encodeURIComponent(row.slug)}`, {
+                  method: 'PATCH',
+                  headers: { Prefer: 'return=minimal' },
+                  body: JSON.stringify({
+                    data: { ...row.data, landingUrl: targetLandingUrl },
+                    updated_at: nowIso,
+                  }),
+                });
+              }
+            }
+            return res.json({ success: true, message: 'تم حفظ بيانات المنتج وتطبيق رابط المتجر على جميع المنتجات.' });
+          }
           return res.json({ success: true, message: 'تم حفظ بيانات المنتج في Supabase.' });
         }
         const response = await supabaseRest('product_settings?on_conflict=id', {

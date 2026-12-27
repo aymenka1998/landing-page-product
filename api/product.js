@@ -23,6 +23,10 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'PUT') return res.status(405).end();
   if (!sameOrigin(req)) return res.status(403).json({ error: 'تعذر التحقق من مصدر الطلب.' });
   const data = req.body;
+  const applyLandingUrlToAll = Boolean(data?.applyLandingUrlToAll);
+  if (data && typeof data === 'object' && 'applyLandingUrlToAll' in data) {
+    delete data.applyLandingUrlToAll;
+  }
   const validation = validateProductPayload(data, {
     requireCities: true,
     requireCloudMeta: Boolean(slug),
@@ -48,6 +52,26 @@ module.exports = async function handler(req, res) {
     if (response.status === 409) return res.status(409).json({ error: 'رابط المنتج مستخدم بالفعل. اختر slug آخر.' });
     if (!response.ok) return res.status(502).json({ error: 'تعذر حفظ بيانات المنتج في Supabase.' });
     if (!updatedRows?.length) return res.status(404).json({ error: 'المنتج غير موجود.' });
+    if (applyLandingUrlToAll && typeof data.landingUrl === 'string' && data.landingUrl.trim()) {
+      const targetLandingUrl = data.landingUrl.trim().replace(/\/+$/, '');
+      const listRes = await rest('products?select=slug,data');
+      const allRows = await listRes.json().catch(() => null);
+      if (listRes.ok && Array.isArray(allRows)) {
+        const nowIso = new Date().toISOString();
+        for (const row of allRows) {
+          if (!row?.slug || row.slug === data.slug || !row.data || typeof row.data !== 'object') continue;
+          await rest(`products?slug=eq.${encodeURIComponent(row.slug)}`, {
+            method: 'PATCH',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              data: { ...row.data, landingUrl: targetLandingUrl },
+              updated_at: nowIso,
+            }),
+          });
+        }
+      }
+      return res.json({ success: true, message: 'تم حفظ بيانات المنتج وتطبيق رابط المتجر على جميع المنتجات.' });
+    }
     return res.json({ success: true, message: 'تم حفظ بيانات المنتج.' });
   }
   const response = await rest('product_settings?on_conflict=id', {

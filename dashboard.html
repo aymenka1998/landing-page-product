@@ -2307,6 +2307,25 @@
       c.replaceChildren();
       const urlInput = field(c, 'رابط المتجر المنشور للمعاينة', 'landingUrl', data.landingUrl || '', false, 'url', true);
       urlInput.dir = 'ltr';
+      if (isCloudManaged && products.length > 1) {
+        const applyRow = el('div', { class: 'field full', style: 'margin-top:-6px;margin-bottom:6px' });
+        const applyBtn = el('button', { type: 'button', class: 'secondary', style: 'width:fit-content' }, '🌐 تطبيق هذا الرابط على جميع المنتجات');
+        applyBtn.addEventListener('click', async () => {
+          const target = resolveLandingUrl();
+          if (!target) return;
+          applyBtn.disabled = true;
+          const oldLabel = applyBtn.textContent;
+          applyBtn.textContent = 'جارٍ التطبيق على كل المنتجات…';
+          try {
+            await save(false, { applyLandingUrlToAll: true });
+          } finally {
+            applyBtn.disabled = false;
+            applyBtn.textContent = oldLabel;
+          }
+        });
+        applyRow.append(applyBtn);
+        c.append(applyRow);
+      }
       const waInput = field(c, 'رقم واتساب (بصيغة دولية مثل 213555000000)', 'whatsappNumber', data.whatsappNumber || data.footer?.phone || '');
       waInput.dir = 'ltr';
       field(c, 'البريد الإلكتروني', 'email', data.email, false, 'email');
@@ -2399,7 +2418,7 @@
       data.guaranteeText = val('guaranteeText');
       data.whatsappNumber = whatsapp;
       data.email = val('email').trim();
-      data.landingUrl = val('landingUrl').trim();
+      data.landingUrl = val('landingUrl').trim().replace(/\/+$/, '');
       data.slug = val('productSlug').trim();
       data.template_id = val('templateId');
       data.theme_color = val('themeColor');
@@ -2448,7 +2467,7 @@
       }));
     }
 
-    async function save(silent = false) {
+    async function save(silent = false, extraOptions = {}) {
       if (shippingDirty) {
         const shipOk = await saveShippingSettings();
         if (!shipOk) return false;
@@ -2459,10 +2478,13 @@
       b.textContent = 'جارٍ الحفظ…';
       try {
         const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+        const payload = extraOptions?.applyLandingUrlToAll
+          ? { ...data, applyLandingUrlToAll: true }
+          : data;
         const r = await fetch(API + '/product' + query, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
+          body: JSON.stringify(payload),
         });
         const j = await r.json();
         if (!r.ok) throw Error(j.error);
@@ -2473,7 +2495,7 @@
         } else if (!isCloudManaged) {
           document.getElementById('rollback').hidden = false;
         }
-        if (!silent) notify('تم حفظ التغييرات بنجاح ✅');
+        if (!silent) notify(j.message || 'تم حفظ التغييرات بنجاح ✅');
         return true;
       } catch (e) {
         notify(e.message || 'فشل الحفظ', true);
