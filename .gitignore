@@ -4,6 +4,7 @@ node_modules/
 .vercel/
 .dashboard-auth.json
 .shipping-secrets.json
+.security-*.json
 *.tmp
 .dashboard-https.json
 .dashboard-server.pfx
