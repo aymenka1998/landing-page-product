@@ -24,8 +24,12 @@ const {
 } = require('./lib/atomic-fs');
 const { createKeyedLock } = require('./lib/concurrency-lock');
 const {
+  MAX_REVIEW_SCREENSHOTS,
+  MAX_REVIEW_SCREENSHOT_BYTES,
   isAllowedLocalImageName,
+  isAllowedReviewScreenshotName,
   resolveContainedPath,
+  sanitizeAndReencodeReviewImage,
   validateImageBuffer,
 } = require('./lib/image-security');
 const { createShippingStore } = require('./lib/shipping-store');
@@ -472,8 +476,9 @@ function createApp(options = {}) {
 
         const c = supabaseConfig();
         const images = Array.isArray(target.data?.images) ? target.data.images : [];
+        const shots = Array.isArray(target.data?.reviewScreenshots) ? target.data.reviewScreenshots : [];
         const candidatePaths = [...new Set(
-          images.map((img) => img?.storagePath).filter((p) => typeof p === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(p)),
+          [...images, ...shots].map((img) => img?.storagePath).filter((p) => typeof p === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(p)),
         )];
         if (candidatePaths.length) {
           try {
@@ -609,6 +614,12 @@ function createApp(options = {}) {
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_IMAGE_BYTES },
+    fileFilter: (_req, file, cb) => cb(null, imageTypes.has(file.mimetype)),
+  });
+
+  const reviewUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_REVIEW_SCREENSHOT_BYTES },
     fileFilter: (_req, file, cb) => cb(null, imageTypes.has(file.mimetype)),
   });
 
@@ -791,6 +802,264 @@ function createApp(options = {}) {
       return res.json({ success: true });
     } catch (error) {
       return res.status(error.status || 500).json({ error: error.message || 'تعذر حذف الصورة.' });
+    }
+  });
+
+  app.post('/api/review-screenshot', (req, res) => reviewUpload.single('image')(req, res, async (err) => {
+    setNoStore(res);
+    if (err || !req.file) {
+      return res.status(400).json({ error: 'ارفع صورة JPG أو PNG أو WebP صالحة بحجم أقصى 5MB.' });
+    }
+    const consentVal = String(req.body?.consentConfirmed || '').trim().toLowerCase();
+    if (consentVal !== 'true' && consentVal !== '1') {
+      return res.status(400).json({ error: 'يجب تأكيد الحصول على موافقة صاحب الرسالة قبل الرفع.' });
+    }
+    const sanitized = await sanitizeAndReencodeReviewImage(req.file.buffer, { schema });
+    if (!sanitized.valid) return res.status(400).json({ error: sanitized.error });
+
+    const published = String(req.body?.published ?? 'true').trim().toLowerCase() !== 'false';
+    const alt = typeof req.body?.alt === 'string' ? req.body.alt.trim().slice(0, 200) : '';
+    const storagePath = `review-${crypto.randomUUID()}.webp`;
+
+    if (useSupabase) {
+      const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+      if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
+      try {
+        const rowsResponse = slug
+          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
+          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
+        const rows = await rowsResponse.json();
+        if (!rowsResponse.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
+        const data = rows[0].data;
+        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+        if (data.reviewScreenshots.length >= MAX_REVIEW_SCREENSHOTS) {
+          return res.status(400).json({ error: `الحد الأقصى للقطات الآراء لكل منتج هو ${MAX_REVIEW_SCREENSHOTS} لقطة.` });
+        }
+        const c = supabaseConfig();
+        const storageResponse = await fetch(`${c.url}/storage/v1/object/product-images/${storagePath}`, {
+          method: 'POST',
+          headers: supabaseServiceHeaders({ 'Content-Type': sanitized.mime, 'x-upsert': 'false' }),
+          body: sanitized.buffer,
+        });
+        if (!storageResponse.ok) return res.status(502).json({ error: 'تعذر حفظ اللقطة في Supabase Storage.' });
+
+        const nowIso = new Date().toISOString();
+        const item = {
+          id: crypto.randomUUID(),
+          src: `${c.url}/storage/v1/object/public/product-images/${storagePath}`,
+          storagePath,
+          alt,
+          published,
+          consentConfirmed: true,
+          consentConfirmedAt: nowIso,
+          createdAt: nowIso,
+        };
+        data.reviewScreenshots.unshift(item);
+        const saveResponse = slug
+          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
+              method: 'PATCH',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify({ data, updated_at: nowIso }),
+            })
+          : await supabaseRest('product_settings?on_conflict=id', {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify({ id: 1, data, updated_at: nowIso }),
+            });
+        if (!saveResponse.ok) {
+          await fetch(`${c.url}/storage/v1/object/product-images/${storagePath}`, { method: 'DELETE', headers: supabaseServiceHeaders() }).catch(() => {});
+          return res.status(502).json({ error: 'تعذر تحديث بيانات المنتج بعد رفع اللقطة.' });
+        }
+        return res.status(201).json({
+          success: true,
+          message: published ? 'تمت معالجة التغطية ورفع اللقطة ونشرها بنجاح.' : 'تمت معالجة التغطية وحفظ اللقطة كمخفية للمراجعة.',
+          item,
+          reviewScreenshots: data.reviewScreenshots,
+        });
+      } catch {
+        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      }
+    }
+
+    try {
+      const result = await lock.withLock('product-config', async () => {
+        const { data } = readJsonWithFallback(CONFIG_PATH, { backupPath: BACKUP_PATH });
+        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+        if (data.reviewScreenshots.length >= MAX_REVIEW_SCREENSHOTS) {
+          throw Object.assign(new Error(`الحد الأقصى للقطات الآراء لكل منتج هو ${MAX_REVIEW_SCREENSHOTS} لقطة.`), { status: 400 });
+        }
+        const target = resolveContainedPath(IMAGES_DIR, storagePath);
+        if (!target) throw Object.assign(new Error('مسار الصورة غير صالح.'), { status: 400 });
+        writeBufferAtomic(target, sanitized.buffer);
+        const nowIso = new Date().toISOString();
+        const item = {
+          id: crypto.randomUUID(),
+          src: `/images/${storagePath}`,
+          storagePath,
+          alt,
+          published,
+          consentConfirmed: true,
+          consentConfirmedAt: nowIso,
+          createdAt: nowIso,
+        };
+        data.reviewScreenshots.unshift(item);
+        writeJsonAtomic(CONFIG_PATH, data, { backupPath: BACKUP_PATH });
+        return { item, reviewScreenshots: data.reviewScreenshots };
+      });
+      return res.status(201).json({
+        success: true,
+        message: published ? 'تمت معالجة التغطية ورفع اللقطة ونشرها بنجاح.' : 'تمت معالجة التغطية وحفظ اللقطة كمخفية للمراجعة.',
+        ...result,
+      });
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر حفظ لقطة الرأي.' });
+    }
+  }));
+
+  app.patch('/api/review-screenshot', async (req, res) => {
+    setNoStore(res);
+    const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    if (!id || id.length > 80) return res.status(400).json({ error: 'معرّف اللقطة غير صالح.' });
+
+    if (useSupabase) {
+      const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+      if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
+      try {
+        const response = slug
+          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
+          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
+        const rows = await response.json();
+        if (!response.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
+        const data = rows[0].data;
+        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+        const target = data.reviewScreenshots.find((item) => item && item.id === id);
+        if (!target) return res.status(404).json({ error: 'اللقطة غير موجودة.' });
+        if (req.body.published !== undefined) target.published = Boolean(req.body.published);
+        if (typeof req.body.alt === 'string') target.alt = req.body.alt.trim().slice(0, 200);
+        const saved = slug
+          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
+              method: 'PATCH',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
+            })
+          : await supabaseRest('product_settings?on_conflict=id', {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
+            });
+        if (!saved.ok) return res.status(502).json({ error: 'تعذر تحديث حالة اللقطة.' });
+        return res.json({
+          success: true,
+          message: target.published ? 'تم نشر اللقطة في صفحة المنتج.' : 'تم إخفاء اللقطة عن صفحة المنتج.',
+          item: target,
+          reviewScreenshots: data.reviewScreenshots,
+        });
+      } catch {
+        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      }
+    }
+
+    try {
+      const result = await lock.withLock('product-config', async () => {
+        const { data } = readJsonWithFallback(CONFIG_PATH, { backupPath: BACKUP_PATH });
+        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+        const target = data.reviewScreenshots.find((item) => item && item.id === id);
+        if (!target) throw Object.assign(new Error('اللقطة غير موجودة.'), { status: 404 });
+        if (req.body.published !== undefined) target.published = Boolean(req.body.published);
+        if (typeof req.body.alt === 'string') target.alt = req.body.alt.trim().slice(0, 200);
+        writeJsonAtomic(CONFIG_PATH, data, { backupPath: BACKUP_PATH });
+        return { item: target, reviewScreenshots: data.reviewScreenshots };
+      });
+      return res.json({
+        success: true,
+        message: result.item.published ? 'تم نشر اللقطة في صفحة المنتج.' : 'تم إخفاء اللقطة عن صفحة المنتج.',
+        ...result,
+      });
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر تحديث اللقطة.' });
+    }
+  });
+
+  app.delete('/api/review-screenshot', async (req, res) => {
+    setNoStore(res);
+    const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    if (!id || id.length > 80) return res.status(400).json({ error: 'معرّف اللقطة غير صالح.' });
+
+    if (useSupabase) {
+      const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+      if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
+      try {
+        const response = slug
+          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
+          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
+        const rows = await response.json();
+        if (!response.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
+        const data = rows[0].data;
+        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+        const idx = data.reviewScreenshots.findIndex((item) => item && item.id === id);
+        if (idx === -1) return res.status(404).json({ error: 'اللقطة غير موجودة.' });
+        const [removed] = data.reviewScreenshots.splice(idx, 1);
+        const saved = slug
+          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
+              method: 'PATCH',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
+            })
+          : await supabaseRest('product_settings?on_conflict=id', {
+              method: 'POST',
+              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+              body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
+            });
+        if (!saved.ok) return res.status(502).json({ error: 'تعذر حفظ حذف اللقطة.' });
+        const storagePath = removed?.storagePath;
+        if (typeof storagePath === 'string' && isAllowedReviewScreenshotName(storagePath)) {
+          try {
+            const stillReferenced = slug ? await isReferencedByAnyProduct(storagePath) : false;
+            if (!stillReferenced) {
+              const c = supabaseConfig();
+              await fetch(`${c.url}/storage/v1/object/product-images/${encodeURIComponent(storagePath)}`, {
+                method: 'DELETE',
+                headers: supabaseServiceHeaders(),
+              }).catch(() => {});
+            }
+          } catch {}
+        }
+        return res.json({
+          success: true,
+          message: 'تم حذف اللقطة وإزالة ملفها من التخزين نهائياً.',
+          reviewScreenshots: data.reviewScreenshots,
+        });
+      } catch {
+        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      }
+    }
+
+    try {
+      const reviewScreenshots = await lock.withLock('product-config', async () => {
+        const { data } = readJsonWithFallback(CONFIG_PATH, { backupPath: BACKUP_PATH });
+        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+        const idx = data.reviewScreenshots.findIndex((item) => item && item.id === id);
+        if (idx === -1) throw Object.assign(new Error('اللقطة غير موجودة.'), { status: 404 });
+        const [removed] = data.reviewScreenshots.splice(idx, 1);
+        writeJsonAtomic(CONFIG_PATH, data, { backupPath: BACKUP_PATH });
+
+        const storagePath = removed?.storagePath || String(removed?.src || '').replace(/^\/images\//, '').split(/[?#]/)[0];
+        if (isAllowedReviewScreenshotName(storagePath)) {
+          const stillUsed = data.reviewScreenshots.some((s) => s?.storagePath === storagePath);
+          if (!stillUsed) {
+            const target = resolveContainedPath(IMAGES_DIR, storagePath);
+            if (target && fs.existsSync(target)) fs.unlinkSync(target);
+          }
+        }
+        return data.reviewScreenshots;
+      });
+      return res.json({
+        success: true,
+        message: 'تم حذف اللقطة وإزالة ملفها من التخزين نهائياً.',
+        reviewScreenshots,
+      });
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر حذف اللقطة.' });
     }
   });
 

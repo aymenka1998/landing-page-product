@@ -60,8 +60,9 @@ module.exports = async function handler(req, res) {
 
     const c = config();
     const images = Array.isArray(target.data?.images) ? target.data.images : [];
+    const shots = Array.isArray(target.data?.reviewScreenshots) ? target.data.reviewScreenshots : [];
     const candidatePaths = [...new Set(
-      images
+      [...images, ...shots]
         .map((img) => img?.storagePath)
         .filter((p) => typeof p === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(p)),
     )];

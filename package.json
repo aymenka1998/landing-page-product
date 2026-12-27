@@ -1,18 +1,19 @@
 {
-    "name":  "product-dashboard",
-    "version":  "1.1.0",
-    "private":  true,
-    "scripts":  {
-                    "dev":  "node server.js",
-                    "start":  "node server.js",
-                    "test":  "node --test test/*.test.js",
-                    "new-client":  "node scripts/new-client.js",
-                    "export-zip":  "node scripts/export-zip.js",
-                    "benchmark":  "node scripts/benchmark-orders.js",
-                    "verify:bundle":  "node scripts/verify-bundle.js"
-                },
-    "dependencies":  {
-                         "express":  "^4.21.0",
-                         "multer":  "^2.0.2"
-                     }
+    "name": "product-dashboard",
+    "version": "1.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "node server.js",
+        "start": "node server.js",
+        "test": "node --test test/*.test.js",
+        "new-client": "node scripts/new-client.js",
+        "export-zip": "node scripts/export-zip.js",
+        "benchmark": "node scripts/benchmark-orders.js",
+        "verify:bundle": "node scripts/verify-bundle.js"
+    },
+    "dependencies": {
+        "express": "^4.21.0",
+        "multer": "^2.0.2",
+        "sharp": "^0.35.6"
+    }
 }

@@ -698,8 +698,57 @@
       gap: 10px;
       margin: 12px 0 16px;
     }
+    .redact-stage {
+      display: flex;
+      justify-content: center;
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 12px 0;
+      overflow: auto;
+      max-height: 520px;
+    }
+    .redact-stage canvas {
+      max-width: 100%;
+      height: auto;
+      cursor: crosshair;
+      touch-action: none;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .reviews-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .review-shot-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .review-shot-card img {
+      width: 100%;
+      height: 220px;
+      object-fit: contain;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: zoom-in;
+    }
+    .review-lightbox-img {
+      width: 100%;
+      max-height: 76vh;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #0f172a;
+    }
     @media (max-width: 820px) {
-      .layer-grid { grid-template-columns: 1fr; }
+      .layer-grid, .reviews-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 820px) {
@@ -908,6 +957,77 @@
           <p class="notice" id="imageCount"></p>
           <button id="addImage" type="button" class="secondary">+ إضافة صورة</button>
           <div class="images" id="imageFields"></div>
+        </div>
+      </section>
+
+      <!-- قسم لقطات آراء العملاء -->
+      <section class="section" id="reviews">
+        <div class="card">
+          <h3>📸 إضافة لقطة رأي عميل (مع تغطية البيانات الشخصية قبل الرفع)</h3>
+          <p class="notice">ارفع لقطة شاشة لرسالة عميل حقيقي (واتساب / ماسنجر / إنستغرام). اسحب على الصورة لرسم مستطيلات معتمة تغطي رقم الهاتف والاسم والصورة الشخصية — تُدمج التغطية داخل الصورة في متصفحك قبل رفعها ولا يُرسل الأصل إلى الخادم أبداً، كما يعيد الخادم ترميزها ويزيل بياناتها الوصفية (EXIF).</p>
+
+          <div class="row" style="margin-top:0">
+            <input id="reviewFileInput" type="file" accept="image/jpeg,image/png,image/webp" style="max-width:340px">
+            <select id="redactColor" aria-label="لون التغطية">
+              <option value="#0f172a">تغطية سوداء معتمة</option>
+              <option value="#1e293b">تغطية رمادية داكنة</option>
+              <option value="#ffffff">تغطية بيضاء معتمة</option>
+            </select>
+            <button id="redactUndo" type="button" class="secondary" disabled>↩️ تراجع</button>
+            <button id="redactClear" type="button" class="secondary" disabled>🧹 مسح التغطيات</button>
+          </div>
+
+          <div id="redactWorkspace" hidden>
+            <p class="notice" style="margin-bottom:6px;color:#0f766e;font-weight:700">اسحب بإصبعك أو بالفأرة فوق أي اسم أو رقم هاتف أو صورة لتغطيتها بمستطيل معتم:</p>
+            <div class="redact-stage">
+              <canvas id="redactCanvas"></canvas>
+            </div>
+            <div class="grid" style="margin-top:12px">
+              <div class="field full">
+                <label for="reviewAltInput">وصف مختصر اختياري (مثل: رأي عميل من وهران)</label>
+                <input id="reviewAltInput" type="text" maxlength="200" placeholder="اختياري — لا تكتب بيانات شخصية للعميل">
+              </div>
+              <div class="field full">
+                <label class="toggle-field" for="reviewConsentCheck" style="background:#fff7ed;border-color:#fed7aa">
+                  <input id="reviewConsentCheck" type="checkbox">
+                  <span style="color:#9a3412">حصلت على موافقة صاحب الرسالة على نشر هذه اللقطة (إلزامي — يُحفظ تاريخ التأكيد) *</span>
+                </label>
+              </div>
+              <div class="field full">
+                <label class="toggle-field" for="reviewPublishNow">
+                  <input id="reviewPublishNow" type="checkbox" checked>
+                  <span>نشر اللقطة مباشرة في صفحة المنتج بعد الرفع (أزل العلامة لحفظها مخفية للمعاينة أولاً)</span>
+                </label>
+              </div>
+            </div>
+            <div class="actions" style="margin-top:14px">
+              <button id="uploadReviewShotBtn" type="button" disabled>⬆️ دمج التغطية ورفع اللقطة</button>
+              <button id="cancelReviewShotBtn" type="button" class="secondary">إلغاء الصورة المختارة</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="top">
+            <div>
+              <h3>🖼️ لقطات آراء العملاء لهذا المنتج</h3>
+              <p id="reviewShotsSummary" class="notice" style="margin-bottom:0">لا توجد لقطات مرفوعة لهذا المنتج بعد. (ملاحظة: هذه اللقطات لا تغيّر أرقام التقييم أو متوسط النجوم).</p>
+            </div>
+          </div>
+          <div id="reviewShotsGrid" class="reviews-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="top">
+            <div>
+              <h3>🧹 الآراء النصية القديمة لهذا المنتج</h3>
+              <p id="legacyTestimonialsSummary" class="notice" style="margin-bottom:0">لا توجد آراء نصية قديمة محفوظة لهذا المنتج.</p>
+            </div>
+            <div class="actions">
+              <button id="clearLegacyTestimonials" type="button" class="danger" hidden>🗑️ مسح كل الآراء النصية القديمة</button>
+            </div>
+          </div>
+          <div id="legacyTestimonialsList"></div>
         </div>
       </section>
 
@@ -1325,6 +1445,15 @@
     </form>
   </dialog>
 
+  <!-- نافذة معاينة لقطة الرأي -->
+  <dialog id="reviewPreviewDialog" style="width:min(94vw, 720px)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <strong id="reviewPreviewTitle">معاينة لقطة الرأي</strong>
+      <button id="reviewPreviewClose" type="button" class="secondary" style="padding:6px 12px">إغلاق ✕</button>
+    </div>
+    <img id="reviewPreviewImg" class="review-lightbox-img" alt="معاينة لقطة رأي عميل">
+  </dialog>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1353,6 +1482,7 @@
     const navItems = [
       ['product', '📦 المنتج'],
       ['images', '🖼️ الصور'],
+      ['reviews', '📸 لقطات الآراء'],
       ['cities', '🚚 التوصيل والولايات (69)'],
       ['contact', '📞 التواصل'],
       ['orders', '🧾 الطلبات'],
@@ -2136,6 +2266,9 @@
       field(c, 'إنستغرام', 'instagram', cleanSocialVal(data.footer?.socialLinks?.instagram));
       field(c, 'X / تويتر', 'twitter', cleanSocialVal(data.footer?.socialLinks?.twitter));
       field(c, 'تيك توك', 'tiktok', cleanSocialVal(data.footer?.socialLinks?.tiktok));
+
+      renderReviewScreenshots();
+      renderLegacyTestimonials();
     }
 
     function renderCollection(id, key, items, fields) {
@@ -2835,6 +2968,293 @@
       notify(`تم تحديث أسعار ${visible.length} ولاية. اضغط «حفظ إعدادات وأسعار التوصيل» للاعتماد.`);
     });
 
+    // أداة تغطية البيانات الشخصية (Canvas) وإدارة لقطات آراء العملاء
+    const MAX_REVIEW_BYTES = 5 * 1024 * 1024;
+    let redactSourceImage = null;
+    let redactRects = [];
+    let redactDragStart = null;
+    let redactDragCurrent = null;
+
+    function drawRedactCanvas() {
+      const canvas = document.getElementById('redactCanvas');
+      if (!canvas || !redactSourceImage) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(redactSourceImage, 0, 0, canvas.width, canvas.height);
+      for (const rect of redactRects) {
+        ctx.fillStyle = rect.color || '#0f172a';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      }
+      if (redactDragStart && redactDragCurrent) {
+        const x = Math.min(redactDragStart.x, redactDragCurrent.x);
+        const y = Math.min(redactDragStart.y, redactDragCurrent.y);
+        const w = Math.abs(redactDragCurrent.x - redactDragStart.x);
+        const h = Math.abs(redactDragCurrent.y - redactDragStart.y);
+        ctx.fillStyle = val('redactColor') || '#0f172a';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#14b8a6';
+        ctx.lineWidth = Math.max(2, Math.round(canvas.width / 300));
+        ctx.strokeRect(x, y, w, h);
+      }
+      document.getElementById('redactUndo').disabled = redactRects.length === 0;
+      document.getElementById('redactClear').disabled = redactRects.length === 0;
+      updateReviewUploadBtnState();
+    }
+
+    function updateReviewUploadBtnState() {
+      const btn = document.getElementById('uploadReviewShotBtn');
+      btn.disabled = !redactSourceImage || !checkedVal('reviewConsentCheck');
+    }
+
+    function canvasPoint(canvas, clientX, clientY) {
+      const box = canvas.getBoundingClientRect();
+      return {
+        x: ((clientX - box.left) / box.width) * canvas.width,
+        y: ((clientY - box.top) / box.height) * canvas.height,
+      };
+    }
+
+    function resetRedactEditor() {
+      redactSourceImage = null;
+      redactRects = [];
+      redactDragStart = null;
+      redactDragCurrent = null;
+      document.getElementById('reviewFileInput').value = '';
+      document.getElementById('reviewAltInput').value = '';
+      document.getElementById('reviewConsentCheck').checked = false;
+      document.getElementById('reviewPublishNow').checked = true;
+      document.getElementById('redactWorkspace').hidden = true;
+      document.getElementById('redactUndo').disabled = true;
+      document.getElementById('redactClear').disabled = true;
+      updateReviewUploadBtnState();
+    }
+
+    function renderReviewScreenshots() {
+      const grid = document.getElementById('reviewShotsGrid');
+      const summary = document.getElementById('reviewShotsSummary');
+      grid.replaceChildren();
+      const shots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+      const publishedCount = shots.filter(s => s && s.published !== false).length;
+      summary.textContent = shots.length
+        ? `عدد اللقطات: ${shots.length} من 20 (${publishedCount} منشورة في صفحة المنتج) — لا تغيّر أرقام التقييم أو متوسط النجوم.`
+        : 'لا توجد لقطات مرفوعة لهذا المنتج بعد. (ملاحظة: هذه اللقطات لا تغيّر أرقام التقييم أو متوسط النجوم).';
+
+      const frag = document.createDocumentFragment();
+      shots.forEach(shot => {
+        const card = el('div', { class: 'review-shot-card' });
+        const img = el('img', { src: imagePreviewSrc(shot.src), alt: shot.alt || 'لقطة رأي عميل', loading: 'lazy' });
+        img.addEventListener('click', () => {
+          document.getElementById('reviewPreviewImg').src = imagePreviewSrc(shot.src);
+          document.getElementById('reviewPreviewTitle').textContent = shot.alt || 'معاينة لقطة رأي عميل';
+          document.getElementById('reviewPreviewDialog').showModal();
+        });
+        card.append(img);
+
+        const isPub = shot.published !== false;
+        card.append(el('span', { class: `risk-badge ${isPub ? 'safe' : 'review'}` }, isPub ? '🟢 منشور في صفحة المنتج' : '⚪ مخفي'));
+        if (shot.alt) card.append(el('div', { style: 'font-size:13px;font-weight:700;color:#0f172a' }, shot.alt));
+        card.append(el('div', { style: 'font-size:12px;color:#475569' }, `✓ موافقة صاحب الرسالة: ${formatOrderDate(shot.consentConfirmedAt || shot.createdAt || '—')}`));
+
+        const actions = el('div', { class: 'actions', style: 'margin-top:auto' });
+        const toggleBtn = el('button', { type: 'button', class: 'secondary dispatch-btn' }, isPub ? '🙈 إخفاء' : '👁️ نشر');
+        toggleBtn.addEventListener('click', async () => {
+          toggleBtn.disabled = true;
+          try {
+            const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+            const r = await fetch(API + '/review-screenshot' + query, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: shot.id, published: !isPub }),
+            });
+            const j = await responseJson(r);
+            if (!r.ok) throw Error(j.error || 'تعذر تحديث حالة اللقطة.');
+            data.reviewScreenshots = j.reviewScreenshots || data.reviewScreenshots;
+            renderReviewScreenshots();
+            notify(j.message || 'تم التحديث ✅');
+          } catch (err) {
+            notify(err.message || 'تعذر تحديث حالة اللقطة.', true);
+            toggleBtn.disabled = false;
+          }
+        });
+
+        const delBtn = el('button', { type: 'button', class: 'danger dispatch-btn' }, '🗑️ حذف');
+        delBtn.addEventListener('click', async () => {
+          if (!confirm('حذف هذه اللقطة وإزالة ملفها نهائياً من التخزين؟')) return;
+          delBtn.disabled = true;
+          try {
+            const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+            const r = await fetch(API + '/review-screenshot' + query, {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: shot.id }),
+            });
+            const j = await responseJson(r);
+            if (!r.ok) throw Error(j.error || 'تعذر حذف اللقطة.');
+            data.reviewScreenshots = j.reviewScreenshots || [];
+            renderReviewScreenshots();
+            notify(j.message || 'تم حذف اللقطة ✅');
+          } catch (err) {
+            notify(err.message || 'تعذر حذف اللقطة.', true);
+            delBtn.disabled = false;
+          }
+        });
+
+        actions.append(toggleBtn, delBtn);
+        card.append(actions);
+        frag.append(card);
+      });
+      grid.append(frag);
+    }
+
+    function renderLegacyTestimonials() {
+      const box = document.getElementById('legacyTestimonialsList');
+      const summary = document.getElementById('legacyTestimonialsSummary');
+      const clearBtn = document.getElementById('clearLegacyTestimonials');
+      box.replaceChildren();
+      const list = Array.isArray(data.testimonials) ? data.testimonials : [];
+      clearBtn.hidden = list.length === 0;
+      summary.textContent = list.length
+        ? `توجد ${list.length} آراء نصية محفوظة لهذا المنتج. يمكنك حذف أي رأي قديم (مثل آراء الساعة الذكية) ثم الضغط على «💾 حفظ التغييرات».`
+        : 'لا توجد آراء نصية قديمة محفوظة لهذا المنتج.';
+
+      const frag = document.createDocumentFragment();
+      list.forEach((item, idx) => {
+        const row = el('div', { class: 'card', style: 'display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px' });
+        const info = el('div');
+        info.append(
+          el('strong', {}, `${String(item?.name || 'عميل')}${item?.city ? ` — ${String(item.city)}` : ''}`),
+          el('div', { style: 'font-size:13.5px;color:#334155;margin-top:4px' }, String(item?.text || '')),
+        );
+        const removeBtn = el('button', { type: 'button', class: 'secondary dispatch-btn' }, 'حذف');
+        removeBtn.addEventListener('click', () => {
+          data.testimonials.splice(idx, 1);
+          isDirty = true;
+          renderLegacyTestimonials();
+          notify('تمت إزالة الرأي — اضغط «💾 حفظ التغييرات» لتأكيد الحذف.');
+        });
+        row.append(info, removeBtn);
+        frag.append(row);
+      });
+      box.append(frag);
+    }
+
+    const redactCanvas = document.getElementById('redactCanvas');
+    redactCanvas.addEventListener('pointerdown', event => {
+      if (!redactSourceImage) return;
+      redactCanvas.setPointerCapture(event.pointerId);
+      redactDragStart = canvasPoint(redactCanvas, event.clientX, event.clientY);
+      redactDragCurrent = redactDragStart;
+      drawRedactCanvas();
+    });
+    redactCanvas.addEventListener('pointermove', event => {
+      if (!redactDragStart) return;
+      redactDragCurrent = canvasPoint(redactCanvas, event.clientX, event.clientY);
+      drawRedactCanvas();
+    });
+    const finishRedactDrag = () => {
+      if (!redactDragStart || !redactDragCurrent) return;
+      const x = Math.min(redactDragStart.x, redactDragCurrent.x);
+      const y = Math.min(redactDragStart.y, redactDragCurrent.y);
+      const w = Math.abs(redactDragCurrent.x - redactDragStart.x);
+      const h = Math.abs(redactDragCurrent.y - redactDragStart.y);
+      if (w >= 4 && h >= 4) {
+        redactRects.push({ x, y, w, h, color: val('redactColor') || '#0f172a' });
+      }
+      redactDragStart = null;
+      redactDragCurrent = null;
+      drawRedactCanvas();
+    };
+    redactCanvas.addEventListener('pointerup', finishRedactDrag);
+    redactCanvas.addEventListener('pointercancel', finishRedactDrag);
+
+    document.getElementById('reviewFileInput').addEventListener('change', event => {
+      const file = event.currentTarget.files?.[0];
+      if (!file) return;
+      if (file.size > MAX_REVIEW_BYTES || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        notify('اختر صورة JPG أو PNG أو WebP بحجم أقصى 5MB.', true);
+        event.currentTarget.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1400;
+          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+          redactCanvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          redactCanvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          redactSourceImage = img;
+          redactRects = [];
+          document.getElementById('redactWorkspace').hidden = false;
+          drawRedactCanvas();
+        };
+        img.onerror = () => notify('تعذرت قراءة ملف الصورة.', true);
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('redactUndo').addEventListener('click', () => {
+      redactRects.pop();
+      drawRedactCanvas();
+    });
+    document.getElementById('redactClear').addEventListener('click', () => {
+      redactRects = [];
+      drawRedactCanvas();
+    });
+    document.getElementById('reviewConsentCheck').addEventListener('change', updateReviewUploadBtnState);
+    document.getElementById('cancelReviewShotBtn').addEventListener('click', resetRedactEditor);
+    document.getElementById('reviewPreviewClose').addEventListener('click', () => document.getElementById('reviewPreviewDialog').close());
+
+    document.getElementById('uploadReviewShotBtn').addEventListener('click', async () => {
+      if (!redactSourceImage) return;
+      if (!checkedVal('reviewConsentCheck')) {
+        return notify('يجب تأكيد الحصول على موافقة صاحب الرسالة أولاً.', true);
+      }
+      const btn = document.getElementById('uploadReviewShotBtn');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ دمج التغطية والرفع…';
+      try {
+        // Re-render final flattened image with opaque redactions baked into pixels (original NEVER leaves browser).
+        drawRedactCanvas();
+        const blob = await new Promise((resolve) => {
+          redactCanvas.toBlob(b => {
+            if (b) return resolve(b);
+            redactCanvas.toBlob(resolve, 'image/jpeg', 0.9);
+          }, 'image/webp', 0.9);
+        });
+        if (!blob) throw Error('تعذر تجهيز الصورة المغطاة للرفع.');
+        if (blob.size > MAX_REVIEW_BYTES) throw Error('حجم الصورة المعالجة أكبر من 5MB.');
+
+        const fd = new FormData();
+        fd.append('image', blob, blob.type === 'image/webp' ? 'redacted.webp' : 'redacted.jpg');
+        fd.append('consentConfirmed', 'true');
+        fd.append('published', checkedVal('reviewPublishNow') ? 'true' : 'false');
+        fd.append('alt', val('reviewAltInput').trim());
+
+        const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+        const r = await fetch(API + '/review-screenshot' + query, { method: 'POST', body: fd });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر رفع اللقطة.');
+        data.reviewScreenshots = j.reviewScreenshots || data.reviewScreenshots;
+        resetRedactEditor();
+        renderReviewScreenshots();
+        notify(j.message || 'تم رفع اللقطة بنجاح ✅');
+      } catch (err) {
+        notify(err.message || 'تعذر رفع اللقطة.', true);
+      } finally {
+        btn.textContent = '⬆️ دمج التغطية ورفع اللقطة';
+        updateReviewUploadBtnState();
+      }
+    });
+
+    document.getElementById('clearLegacyTestimonials').addEventListener('click', async () => {
+      if (!confirm('هل تريد مسح جميع الآراء النصية القديمة لهذا المنتج وحفظ التغيير؟')) return;
+      data.testimonials = [];
+      renderLegacyTestimonials();
+      await save();
+    });
+
     // إدارة الحماية من الطلبات الوهمية (XSS-safe DOM rendering)
     function updateTurnstileVisibility() {
       const enabled = checkedVal('afLayerTurnstile');
@@ -3292,6 +3712,8 @@
       copy.template_id = templateId;
       copy.theme_color = data.theme_color || '#0f766e';
       copy.sheet_tab = sheetTab;
+      copy.testimonials = [];
+      copy.reviewScreenshots = [];
       try {
         const response = await fetch(API + '/products', {
           method: 'POST',
