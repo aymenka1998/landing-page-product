@@ -78,3 +78,33 @@ create table if not exists public.dashboard_auth (
 
 alter table public.dashboard_auth enable row level security;
 revoke all on public.dashboard_auth from anon, authenticated, public;
+
+-- Store-wide 69-wilaya shipping rates & delivery options (public read for landing pages, server-only write).
+create table if not exists public.shipping_settings (
+  id integer primary key check (id = 1),
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.shipping_settings enable row level security;
+grant select on public.shipping_settings to anon, authenticated;
+revoke insert, update, delete on public.shipping_settings from anon, authenticated;
+drop policy if exists "Public can read shipping settings" on public.shipping_settings;
+create policy "Public can read shipping settings"
+  on public.shipping_settings for select to anon, authenticated using (true);
+
+insert into public.shipping_settings (id, data)
+values (1, '{}'::jsonb)
+on conflict (id) do nothing;
+
+-- Private carrier API credentials (Yalidine / ZR Express / Ecotrack / Maystro).
+-- Strictly server-only via SUPABASE_SECRET_KEY; never exposed to anon or browser clients.
+create table if not exists public.shipping_credentials (
+  id integer primary key check (id = 1),
+  api_id text not null default '',
+  api_token text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.shipping_credentials enable row level security;
+revoke all on public.shipping_credentials from anon, authenticated, public;

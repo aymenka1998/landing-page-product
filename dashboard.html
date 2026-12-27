@@ -569,6 +569,118 @@
     .status-msg.ok { color: var(--success); }
     .status-msg.err { color: var(--danger); }
 
+    /* Shipping & 69-Wilaya Table */
+    .shipping-guide {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-right: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: var(--text-2);
+    }
+    .shipping-guide strong { color: var(--primary-dark); }
+    .cred-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      background: #ecfdf5;
+      color: #0f766e;
+      border: 1px solid #a7f3d0;
+    }
+    .cred-badge.empty {
+      background: #f1f5f9;
+      color: var(--muted);
+      border-color: var(--border);
+    }
+    .preset-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .preset-chip {
+      background: #f1f5f9;
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .preset-chip:hover { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); }
+    .wilaya-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 14px;
+    }
+    .wilaya-table thead th {
+      background: #f8fafc;
+      color: var(--text-3);
+      font-weight: 700;
+      font-size: 13px;
+      text-align: right;
+      padding: 11px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .wilaya-table tbody tr { border-top: 1px solid var(--border); }
+    .wilaya-table tbody tr.inactive-row { opacity: .55; background: #f8fafc; }
+    .wilaya-table tbody td { padding: 8px 10px; vertical-align: middle; }
+    .wilaya-table input[type="number"] { max-width: 120px; padding: 7px 10px; }
+    .new-wilaya-pill {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fff7ed;
+      color: #c2410c;
+      border: 1px solid #fed7aa;
+    }
+    .delivery-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #f1f5f9;
+      color: var(--text-2);
+      white-space: nowrap;
+    }
+    .delivery-pill.desk { background: #eff6ff; color: #1d4ed8; }
+    .delivery-pill.home { background: #ecfdf5; color: #0f766e; }
+    .tracking-badge {
+      display: inline-block;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #ecfdf5;
+      color: #0f766e;
+      border: 1px solid #a7f3d0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      direction: ltr;
+    }
+    .dispatch-btn {
+      padding: 6px 10px;
+      font-size: 12.5px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
     @media (max-width: 820px) {
       .sidebar {
         position: static;
@@ -722,6 +834,29 @@
         </div>
 
         <div class="card">
+          <h3>🚚 إعدادات التوصيل لهذا المنتج</h3>
+          <p class="notice">افتراضياً يستخدم هذا المنتج جدول أسعار التوصيل الموحد للمتجر (الـ 69 ولاية). يمكنك جعل التوصيل مجانياً لهذا المنتج أو تعيين سعر مخصص له فقط.</p>
+          <div class="grid">
+            <div class="field full">
+              <label for="productShippingMode">سياسة التوصيل لهذا المنتج</label>
+              <select id="productShippingMode" style="max-width:none;width:100%">
+                <option value="store">استخدام أسعار المتجر الموحدة (الـ 69 ولاية) — افتراضي</option>
+                <option value="free">توصيل مجاني لهذا المنتج (0 د.ج لجميع الولايات)</option>
+                <option value="custom">سعر توصيل مخصص موحد لهذا المنتج فقط</option>
+              </select>
+            </div>
+            <div class="field" id="productCustomHomeWrap" hidden>
+              <label for="productCustomHomePrice">سعر التوصيل للمنزل لهذا المنتج (د.ج)</label>
+              <input id="productCustomHomePrice" type="number" min="0" max="100000" value="700">
+            </div>
+            <div class="field" id="productCustomDeskWrap" hidden>
+              <label for="productCustomDeskPrice">سعر التوصيل للمكتب لهذا المنتج (د.ج)</label>
+              <input id="productCustomDeskPrice" type="number" min="0" max="100000" value="450">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
           <h3>التتبع الإعلاني (Meta &amp; TikTok Pixel)</h3>
           <p class="notice">أدخل معرّفات البيكسل الخاصة بهذا المنتج. اترك الحقل فارغاً لتعطيل المنصة. يتم تحميل البيكسل مباشرةً لكل منتج دون رسالة كوكيز.</p>
           <div class="grid" id="trackingFields"></div>
@@ -755,11 +890,134 @@
         </div>
       </section>
 
-      <!-- قسم الولايات -->
+      <!-- قسم التوصيل والولايات (69 ولاية) -->
       <section class="section" id="cities">
         <div class="card">
-          <h3>الولايات / المدن (مدينة في كل سطر)</h3>
-          <textarea id="citiesField" style="min-height:260px"></textarea>
+          <div class="top">
+            <div>
+              <h3>🚚 إعدادات التوصيل وربط شركات الشحن (موحد للمتجر)</h3>
+              <p class="notice" style="margin-bottom:0">اضبط أسعار التوصيل للـ 69 ولاية (للمنزل وللمكتب) وزامنها مباشرة مع شركات التوصيل في الجزائر.</p>
+            </div>
+            <div class="actions">
+              <span id="shippingCredBadge" class="cred-badge empty">غير مربوط بـ API</span>
+            </div>
+          </div>
+
+          <div class="shipping-guide">
+            <strong>دليل سريع للتجار (مثلاً من ولاية قالمة 24):</strong><br>
+            • أشهر الشركات المتوفرة بواجهات API وتعمل في قالمة وباقي الولايات: <strong>Yalidine Express</strong>، <strong>ZR Express</strong>، والشركات العاملة بنظام <strong>Ecotrack</strong> (مثل Noest و DHD و Anderson)، إضافة إلى <strong>Maystro Delivery</strong>.<br>
+            • لا تحتاج للربط الفوري للبدء: الجدول أدناه مملوء بأسعار افتراضية واقعية انطلاقاً من ولايتك للـ <strong>69 ولاية</strong> ويمكنك تعديلها يدوياً وحفظها، كما يمكنك تصدير الطلبات بملف CSV جاهز لأي شركة.<br>
+            • عند فتح حساب تجاري لدى إحدى الشركات، احصل على مفاتيح الـ API وأدخلها هنا ثم اضغط <strong>«مزامنة الأسعار»</strong>. الولايات الـ 11 الجديدة (59–69) ترث تلقائياً تسعيرة ولايتها الأم إذا لم تحدّث الشركة نظامها بعد.
+          </div>
+
+          <div class="grid">
+            <div class="field">
+              <label for="shippingOriginWilaya">ولاية الإرسال (ولايتك)</label>
+              <select id="shippingOriginWilaya" style="max-width:none;width:100%"></select>
+            </div>
+            <div class="field">
+              <label for="shippingCarrier">شركة التوصيل</label>
+              <select id="shippingCarrier" style="max-width:none;width:100%">
+                <option value="manual">إدخال يدوي (بدون ربط API)</option>
+                <option value="yalidine">Yalidine Express / Guepex</option>
+                <option value="zrexpress">ZR Express (Procolis)</option>
+                <option value="ecotrack">Ecotrack (Noest / DHD / Anderson / 80+ شركة)</option>
+                <option value="maystro">Maystro Delivery</option>
+              </select>
+            </div>
+
+            <div class="field full" id="shippingEcotrackWrap" hidden>
+              <label for="shippingEcotrackUrl">رابط منصة شركة التوصيل (Ecotrack Base URL)</label>
+              <input id="shippingEcotrackUrl" type="url" dir="ltr" placeholder="https://dhd.ecotrack.dz">
+              <div class="preset-chips">
+                <button type="button" class="preset-chip" data-ecotrack="https://dhd.ecotrack.dz">DHD</button>
+                <button type="button" class="preset-chip" data-ecotrack="https://anderson-ecommerce.ecotrack.dz">Anderson</button>
+                <button type="button" class="preset-chip" data-ecotrack="https://noest.ecotrack.dz">Noest</button>
+                <button type="button" class="preset-chip" data-ecotrack="https://conexlog-dz.com">Conexlog</button>
+              </div>
+            </div>
+
+            <div class="field" id="shippingApiIdWrap" hidden>
+              <label id="shippingApiIdLabel" for="shippingApiId">API ID / Key</label>
+              <input id="shippingApiId" type="password" dir="ltr" autocomplete="off" placeholder="اتركه فارغاً للإبقاء على المفتاح المحفوظ">
+            </div>
+            <div class="field" id="shippingApiTokenWrap" hidden>
+              <label id="shippingApiTokenLabel" for="shippingApiToken">API Token</label>
+              <input id="shippingApiToken" type="password" dir="ltr" autocomplete="off" placeholder="اتركه فارغاً للإبقاء على الرمز المحفوظ">
+            </div>
+
+            <div class="field">
+              <label for="shippingFreeThreshold">توصيل مجاني عند تجاوز المبلغ (د.ج — اكتب 0 للتعطيل)</label>
+              <input id="shippingFreeThreshold" type="number" min="0" max="1000000" value="0">
+            </div>
+            <div class="field">
+              <label>خيارات التوصيل المتاحة للعميل</label>
+              <div class="actions" style="margin-top:2px">
+                <label class="toggle-field" style="flex:1;padding:9px 12px" for="shippingHomeEnabled">
+                  <input id="shippingHomeEnabled" type="checkbox" checked>
+                  <span>🏠 للمنزل (Domicile)</span>
+                </label>
+                <label class="toggle-field" style="flex:1;padding:9px 12px" for="shippingDeskEnabled">
+                  <input id="shippingDeskEnabled" type="checkbox" checked>
+                  <span>🏢 للمكتب (Stop Desk)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="actions" style="margin-top:16px">
+            <button id="saveShipping" type="button">💾 حفظ إعدادات وأسعار التوصيل</button>
+            <button id="syncShippingFees" type="button" class="publish" hidden>🔄 مزامنة الأسعار من شركة التوصيل</button>
+            <button id="resetDefaultShipping" type="button" class="secondary">⚡ تعبئة أسعار افتراضية حسب الولاية</button>
+            <button id="clearShippingCreds" type="button" class="secondary" hidden>🗑️ مسح مفاتيح API</button>
+          </div>
+          <p id="shippingSyncStatus" class="notice" style="margin-top:10px;margin-bottom:0"></p>
+        </div>
+
+        <div class="card">
+          <div class="top">
+            <div>
+              <h3>📍 جدول أسعار الـ 69 ولاية (منزل / مكتب)</h3>
+              <p id="wilayasStats" class="notice" style="margin-bottom:0">69 ولاية مفعّلة</p>
+            </div>
+            <div class="actions">
+              <button id="enableAllWilayas" type="button" class="secondary">تفعيل الكل</button>
+              <button id="disableAllWilayas" type="button" class="secondary">تعطيل الكل</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <input id="wilayaSearch" type="search" placeholder="ابحث باسم الولاية أو رقمها (مثلاً: قالمة أو 24 أو بريكة)">
+            <select id="wilayaFilter">
+              <option value="all">كل الولايات (69)</option>
+              <option value="new">الولايات الجديدة فقط (59–69)</option>
+              <option value="active">المفعّلة فقط</option>
+              <option value="inactive">المعطّلة فقط</option>
+            </select>
+          </div>
+
+          <div class="row" style="background:#f8fafc;padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0">
+            <span style="font-size:13px;font-weight:700;color:#334155">تعديل سريع للولايات الظاهرة:</span>
+            <input id="bulkHomePrice" type="number" min="0" max="100000" placeholder="سعر المنزل (د.ج)" style="max-width:150px">
+            <input id="bulkDeskPrice" type="number" min="0" max="100000" placeholder="سعر المكتب (د.ج)" style="max-width:150px">
+            <button id="applyBulkRates" type="button" class="secondary">تطبيق على الظاهر</button>
+          </div>
+
+          <div class="table-wrap" style="max-height:520px">
+            <table class="wilaya-table">
+              <thead>
+                <tr>
+                  <th>الرقم</th>
+                  <th>الولاية</th>
+                  <th>للمنزل (د.ج)</th>
+                  <th>للمكتب (د.ج)</th>
+                  <th>مفعّلة</th>
+                </tr>
+              </thead>
+              <tbody id="wilayasRows"></tbody>
+            </table>
+          </div>
+          <textarea id="citiesField" hidden></textarea>
         </div>
       </section>
 
@@ -781,6 +1039,12 @@
               <p id="ordersNotice" class="notice" style="margin-bottom:0">يمكنك عرض الطلبات وتحديث حالتها من هنا.</p>
             </div>
             <div class="actions">
+              <select id="ordersCsvFormat" aria-label="صيغة تصدير CSV">
+                <option value="standard">CSV عام (شامل)</option>
+                <option value="yalidine">CSV بصيغة Yalidine</option>
+                <option value="zrexpress">CSV بصيغة ZR Express</option>
+                <option value="ecotrack">CSV بصيغة Ecotrack</option>
+              </select>
               <button id="exportOrdersCsv" type="button" class="secondary">📥 تصدير CSV</button>
               <button id="enableOrderNotifications" type="button" class="secondary">🔔 تفعيل الإشعارات</button>
               <button id="refreshOrders" type="button" class="secondary">🔄 تحديث القائمة</button>
@@ -818,9 +1082,11 @@
                   <th>الهاتف</th>
                   <th>المنتج</th>
                   <th>الكمية</th>
-                  <th>المدينة</th>
+                  <th>الولاية</th>
                   <th>العنوان</th>
+                  <th>التوصيل</th>
                   <th>الإجمالي</th>
+                  <th>الشحن / التتبع</th>
                   <th>الحالة</th>
                 </tr>
               </thead>
@@ -914,11 +1180,15 @@
     let ordersLoading = false;
     let visibleOrdersLimit = ORDERS_PAGE_SIZE;
     let orderIndex = { total: 0, statusCounts: new Map(), entries: [] };
+    let shippingSettings = null;
+    let shippingCredStatus = { hasApiId: false, hasApiToken: false, apiIdMasked: '', apiTokenMasked: '', source: 'none' };
+    let shippingPresets = {};
+    let shippingDirty = false;
     const imageLabels = ['الصورة الرئيسية', 'الصورة 2', 'الصورة 3', 'الصورة 4', 'الصورة 5', 'الصورة 6'];
     const navItems = [
       ['product', '📦 المنتج'],
       ['images', '🖼️ الصور'],
-      ['cities', '📍 الولايات'],
+      ['cities', '🚚 التوصيل والولايات (69)'],
       ['contact', '📞 التواصل'],
       ['orders', '🧾 الطلبات'],
       ['security', '🔑 كلمة المرور'],
@@ -1052,7 +1322,7 @@
       if (!filtered.length) {
         pagination.hidden = true;
         const tr = el('tr');
-        const td = el('td', { colspan: '10', style: 'padding:22px;text-align:center;color:#64748b' }, orders.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد طلبات أو لم يتم إعداد الاتصال بعد.');
+        const td = el('td', { colspan: '12', style: 'padding:22px;text-align:center;color:#64748b' }, orders.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد طلبات أو لم يتم إعداد الاتصال بعد.');
         tr.append(td);
         body.append(tr);
         return;
@@ -1065,6 +1335,11 @@
         tr.style.borderTop = '1px solid #e2e8f0';
         const rawOrderId = orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']);
         const rawPhone = String(orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب']));
+        const rawDeliveryType = String(orderValue(order, ['deliveryType', 'delivery_type', 'نوع التوصيل', 'طريقة التوصيل'])).toLowerCase();
+        const isDesk = rawDeliveryType === 'desk' || rawDeliveryType === 'stopdesk' || rawDeliveryType.includes('مكتب');
+        const hasDeliveryType = rawDeliveryType !== '—' && rawDeliveryType !== '';
+        const rawShippingFee = orderValue(order, ['shippingFee', 'shipping_fee', 'سعر التوصيل', 'تكلفة التوصيل']);
+        const rawTracking = orderValue(order, ['trackingCode', 'tracking', 'رقم التتبع']);
         const vals = [
           formatOrderDate(String(orderValue(order, ['timestamp', 'date', 'createdAt', 'التاريخ', 'تاريخ الطلب']))),
           formatOrderId(rawOrderId),
@@ -1074,7 +1349,9 @@
           orderValue(order, ['quantity', 'qty', 'الكمية']),
           orderValue(order, ['city', 'المدينة', 'الولاية']),
           orderValue(order, ['address', 'العنوان']),
+          '__DELIVERY__',
           orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
+          '__TRACKING__',
         ];
 
         vals.forEach(value => {
@@ -1091,6 +1368,24 @@
               );
             }
             td.append(wrap);
+          } else if (value === '__DELIVERY__') {
+            const pill = el(
+              'span',
+              { class: `delivery-pill ${hasDeliveryType ? (isDesk ? 'desk' : 'home') : ''}` },
+              hasDeliveryType ? (isDesk ? '🏢 مكتب' : '🏠 منزل') : '—',
+            );
+            td.append(pill);
+            if (rawShippingFee !== '—') {
+              td.append(el('div', { style: 'font-size:12px;color:#64748b;margin-top:3px' }, `${rawShippingFee} د.ج`));
+            }
+          } else if (value === '__TRACKING__') {
+            if (rawTracking !== '—') {
+              td.append(el('span', { class: 'tracking-badge' }, String(rawTracking)));
+            } else {
+              const dispatchBtn = el('button', { type: 'button', class: 'secondary dispatch-btn' }, '🚚 إرسال للشركة');
+              dispatchBtn.addEventListener('click', () => dispatchOrder(order, dispatchBtn));
+              td.append(dispatchBtn);
+            }
           } else {
             td.textContent = String(value);
           }
@@ -1147,32 +1442,178 @@
       }
     }
 
+    function findWilayaMeta(cityName) {
+      const list = shippingSettings?.wilayas || [];
+      const needle = String(cityName || '').trim().toLowerCase();
+      return list.find(w => w.name.toLowerCase() === needle || w.nameFr.toLowerCase() === needle || String(w.code) === needle) || null;
+    }
+
+    async function dispatchOrder(order, btn) {
+      if (!shippingSettings || shippingSettings.carrier === 'manual') {
+        notify('اختر شركة توصيل (Yalidine / ZR Express / Ecotrack / Maystro) وأدخل مفاتيحها في قسم «التوصيل والولايات» أولاً، أو استخدم تصدير CSV.', true);
+        return;
+      }
+      const customer = orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']);
+      if (!confirm(`إرسال طلب «${customer}» مباشرة إلى ${shippingSettings.carrierLabel || shippingSettings.carrier}؟`)) return;
+      btn.disabled = true;
+      btn.textContent = 'جارٍ الإرسال…';
+      try {
+        const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+        const response = await fetch(API + '/shipping/dispatch' + query, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            carrier: shippingSettings.carrier,
+            order: {
+              rowNumber: order.rowNumber,
+              orderId: orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']),
+              customerName: customer,
+              phone: orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب']),
+              city: orderValue(order, ['city', 'المدينة', 'الولاية']),
+              address: orderValue(order, ['address', 'العنوان']) === '—' ? '' : orderValue(order, ['address', 'العنوان']),
+              product: orderValue(order, ['product', 'productName', 'المنتج', 'اسم المنتج']),
+              quantity: Number(orderValue(order, ['quantity', 'qty', 'الكمية'])) || 1,
+              total: Number(orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر'])) || 0,
+              shippingFee: Number(orderValue(order, ['shippingFee', 'shipping_fee', 'سعر التوصيل'])) || 0,
+              deliveryType: orderValue(order, ['deliveryType', 'delivery_type', 'نوع التوصيل']),
+              notes: orderValue(order, ['notes', 'note', 'ملاحظات']) === '—' ? '' : orderValue(order, ['notes', 'note', 'ملاحظات']),
+            },
+          }),
+        });
+        const result = await responseJson(response);
+        if (!response.ok) throw Error(result.error || 'تعذر إرسال الطلب إلى شركة التوصيل.');
+        order.trackingCode = result.tracking;
+        order.carrier = result.carrier;
+        order.status = 'قيد التوصيل';
+        rebuildOrderIndex();
+        renderOrders();
+        notify(result.message || `تم إرسال الطلب بنجاح — ${result.tracking}`);
+      } catch (error) {
+        notify(error.message || 'تعذر إرسال الطلب إلى شركة التوصيل.', true);
+        btn.disabled = false;
+        btn.textContent = '🚚 إرسال للشركة';
+      }
+    }
+
     function exportOrdersCsv() {
       const rows = getFilteredOrders();
       if (!rows.length) return notify('لا توجد طلبات لتصديرها.', true);
-      const headers = ['التاريخ', 'رقم الطلب', 'العميل', 'الهاتف', 'المنتج', 'الكمية', 'المدينة', 'العنوان', 'الإجمالي', 'الحالة'];
+      const format = val('ordersCsvFormat') || 'standard';
       const esc = (v) => {
         const s = String(v ?? '').replace(/"/g, '""');
         return `"${/^[=+@\-\t\r]/.test(s) ? "'" + s : s}"`;
       };
-      const lines = [headers.map(esc).join(',')];
-      rows.forEach(order => {
-        lines.push([
-          formatOrderDate(String(orderValue(order, ['timestamp', 'date', 'createdAt', 'التاريخ', 'تاريخ الطلب']))),
-          orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']),
-          orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']),
-          orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب']),
-          orderValue(order, ['product', 'productName', 'المنتج', 'اسم المنتج']),
-          orderValue(order, ['quantity', 'qty', 'الكمية']),
-          orderValue(order, ['city', 'المدينة', 'الولاية']),
-          orderValue(order, ['address', 'العنوان']),
-          orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
-          orderStatus(order),
-        ].map(esc).join(','));
-      });
+      const isDeskOrder = (o) => {
+        const raw = String(orderValue(o, ['deliveryType', 'delivery_type', 'نوع التوصيل', 'طريقة التوصيل'])).toLowerCase();
+        return raw === 'desk' || raw === 'stopdesk' || raw.includes('مكتب');
+      };
+      const phoneDz = (raw) => {
+        const d = String(raw || '').replace(/\D/g, '');
+        return d.startsWith('213') && d.length === 12 ? '0' + d.slice(3) : d;
+      };
+      let headers;
+      const lines = [];
+      if (format === 'yalidine') {
+        headers = ['order_id', 'firstname', 'familyname', 'contact_phone', 'address', 'to_wilaya_name', 'to_commune_name', 'product_list', 'price', 'is_stopdesk'];
+        lines.push(headers.map(esc).join(','));
+        rows.forEach(order => {
+          const fullName = String(orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']));
+          const parts = fullName.trim().split(/\s+/).filter(Boolean);
+          const city = orderValue(order, ['city', 'المدينة', 'الولاية']);
+          const meta = findWilayaMeta(city);
+          const parentMeta = meta?.parentCode ? (shippingSettings?.wilayas || []).find(w => w.code === meta.parentCode) : null;
+          const addr = String(orderValue(order, ['address', 'العنوان']));
+          const cleanAddr = addr === '—' ? String(city) : addr;
+          const qty = Number(orderValue(order, ['quantity', 'qty', 'الكمية'])) || 1;
+          const prod = String(orderValue(order, ['product', 'productName', 'المنتج', 'اسم المنتج']));
+          lines.push([
+            orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']),
+            parts[0] || '',
+            parts.slice(1).join(' ') || parts[0] || '',
+            phoneDz(orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب'])),
+            cleanAddr,
+            (parentMeta || meta)?.nameFr || city,
+            meta?.parentCode ? meta.nameFr : cleanAddr,
+            qty > 1 ? `${prod} x${qty}` : prod,
+            orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
+            isDeskOrder(order) ? '1' : '0',
+          ].map(esc).join(','));
+        });
+      } else if (format === 'zrexpress') {
+        headers = ['Nom Complet', 'Telephone', 'Wilaya', 'Commune', 'Adresse', 'Produit', 'Total', 'Stopdesk', 'Note', 'Reference'];
+        lines.push(headers.map(esc).join(','));
+        rows.forEach(order => {
+          const city = orderValue(order, ['city', 'المدينة', 'الولاية']);
+          const meta = findWilayaMeta(city);
+          const addr = String(orderValue(order, ['address', 'العنوان']));
+          const cleanAddr = addr === '—' ? String(city) : addr;
+          const qty = Number(orderValue(order, ['quantity', 'qty', 'الكمية'])) || 1;
+          const prod = String(orderValue(order, ['product', 'productName', 'المنتج', 'اسم المنتج']));
+          const notes = orderValue(order, ['notes', 'note', 'ملاحظات']);
+          lines.push([
+            orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']),
+            phoneDz(orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب'])),
+            meta ? (meta.parentCode || meta.code) : city,
+            meta?.parentCode ? meta.nameFr : cleanAddr,
+            cleanAddr,
+            qty > 1 ? `${prod} x${qty}` : prod,
+            orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
+            isDeskOrder(order) ? '1' : '0',
+            notes === '—' ? '' : notes,
+            orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']),
+          ].map(esc).join(','));
+        });
+      } else if (format === 'ecotrack') {
+        headers = ['reference', 'nom_client', 'telephone', 'code_wilaya', 'commune', 'adresse', 'produit', 'montant', 'stop_desk', 'remarque'];
+        lines.push(headers.map(esc).join(','));
+        rows.forEach(order => {
+          const city = orderValue(order, ['city', 'المدينة', 'الولاية']);
+          const meta = findWilayaMeta(city);
+          const addr = String(orderValue(order, ['address', 'العنوان']));
+          const cleanAddr = addr === '—' ? String(city) : addr;
+          const qty = Number(orderValue(order, ['quantity', 'qty', 'الكمية'])) || 1;
+          const prod = String(orderValue(order, ['product', 'productName', 'المنتج', 'اسم المنتج']));
+          const notes = orderValue(order, ['notes', 'note', 'ملاحظات']);
+          lines.push([
+            orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']),
+            orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']),
+            phoneDz(orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب'])),
+            meta ? (meta.parentCode || meta.code) : city,
+            meta?.parentCode ? meta.nameFr : cleanAddr,
+            cleanAddr,
+            qty > 1 ? `${prod} x${qty}` : prod,
+            orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
+            isDeskOrder(order) ? '1' : '0',
+            notes === '—' ? '' : notes,
+          ].map(esc).join(','));
+        });
+      } else {
+        headers = ['التاريخ', 'رقم الطلب', 'العميل', 'الهاتف', 'المنتج', 'الكمية', 'الولاية', 'العنوان', 'نوع التوصيل', 'سعر التوصيل', 'الإجمالي', 'شركة التوصيل', 'رقم التتبع', 'الحالة'];
+        lines.push(headers.map(esc).join(','));
+        rows.forEach(order => {
+          const rawType = String(orderValue(order, ['deliveryType', 'delivery_type', 'نوع التوصيل', 'طريقة التوصيل']));
+          const typeLabel = rawType === '—' ? '—' : (isDeskOrder(order) ? 'مكتب (Stop Desk)' : 'للمنزل');
+          lines.push([
+            formatOrderDate(String(orderValue(order, ['timestamp', 'date', 'createdAt', 'التاريخ', 'تاريخ الطلب']))),
+            orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']),
+            orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']),
+            orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب']),
+            orderValue(order, ['product', 'productName', 'المنتج', 'اسم المنتج']),
+            orderValue(order, ['quantity', 'qty', 'الكمية']),
+            orderValue(order, ['city', 'المدينة', 'الولاية']),
+            orderValue(order, ['address', 'العنوان']),
+            typeLabel,
+            orderValue(order, ['shippingFee', 'shipping_fee', 'سعر التوصيل']),
+            orderValue(order, ['total', 'amount', 'الإجمالي', 'السعر']),
+            orderValue(order, ['carrier', 'شركة التوصيل']),
+            orderValue(order, ['trackingCode', 'tracking', 'رقم التتبع']),
+            orderStatus(order),
+          ].map(esc).join(','));
+        });
+      }
       const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
-      const a = el('a', { href: url, download: `orders-${activeProductSlug || 'store'}-${new Date().toISOString().slice(0, 10)}.csv` });
+      const a = el('a', { href: url, download: `orders-${format}-${activeProductSlug || 'store'}-${new Date().toISOString().slice(0, 10)}.csv` });
       document.body.append(a);
       a.click();
       a.remove();
@@ -1413,6 +1854,13 @@
       field(t, 'وصف العرض الإضافي', 'upsellDescription', u.description, true, 'text', true);
       field(t, 'رسالة واتساب للعرض الإضافي', 'upsellWhatsappText', u.whatsappText, true, 'text', true);
 
+      const pShip = data.shipping && typeof data.shipping === 'object' ? data.shipping : {};
+      const pShipMode = ['store', 'free', 'custom'].includes(pShip.mode) ? pShip.mode : 'store';
+      document.getElementById('productShippingMode').value = pShipMode;
+      document.getElementById('productCustomHomePrice').value = pShip.customHomePrice ?? 700;
+      document.getElementById('productCustomDeskPrice').value = pShip.customDeskPrice ?? 450;
+      toggleProductShippingCustom();
+
       document.getElementById('citiesField').value = (data.cities || []).join('\n');
 
       const im = document.getElementById('imageFields');
@@ -1595,6 +2043,12 @@
         },
       };
       data.cities = val('citiesField').split('\n').map(x => x.trim()).filter(Boolean);
+      const shipMode = val('productShippingMode') || 'store';
+      data.shipping = {
+        mode: shipMode,
+        customHomePrice: Math.max(0, Math.round(Number(val('productCustomHomePrice')) || 0)),
+        customDeskPrice: Math.max(0, Math.round(Number(val('productCustomDeskPrice')) || 0)),
+      };
       data.features = readCollection('featuresEditor');
       data.faq = readCollection('faqEditor');
       data.footer = {
@@ -1617,6 +2071,10 @@
     }
 
     async function save(silent = false) {
+      if (shippingDirty) {
+        const shipOk = await saveShippingSettings();
+        if (!shipOk) return false;
+      }
       collect();
       const b = document.getElementById('save');
       b.disabled = true;
@@ -1869,6 +2327,320 @@
       }
     });
 
+    function toggleProductShippingCustom() {
+      const isCustom = val('productShippingMode') === 'custom';
+      document.getElementById('productCustomHomeWrap').hidden = !isCustom;
+      document.getElementById('productCustomDeskWrap').hidden = !isCustom;
+    }
+
+    function updateCarrierFieldsVisibility() {
+      const carrier = val('shippingCarrier') || 'manual';
+      const preset = shippingPresets[carrier] || {};
+      document.getElementById('shippingEcotrackWrap').hidden = carrier !== 'ecotrack';
+      document.getElementById('shippingApiIdWrap').hidden = !preset.needsApiId;
+      document.getElementById('shippingApiTokenWrap').hidden = !preset.needsApiToken;
+      document.getElementById('syncShippingFees').hidden = carrier === 'manual';
+      if (preset.apiIdLabel) document.getElementById('shippingApiIdLabel').textContent = preset.apiIdLabel;
+      if (preset.apiTokenLabel) document.getElementById('shippingApiTokenLabel').textContent = preset.apiTokenLabel;
+
+      const badge = document.getElementById('shippingCredBadge');
+      const clearBtn = document.getElementById('clearShippingCreds');
+      if (carrier === 'manual') {
+        badge.textContent = 'الوضع اليدوي (بدون API)';
+        badge.className = 'cred-badge empty';
+        clearBtn.hidden = !(shippingCredStatus.hasApiId || shippingCredStatus.hasApiToken);
+      } else if (shippingCredStatus.hasApiToken && (!preset.needsApiId || shippingCredStatus.hasApiId)) {
+        badge.textContent = `مفاتيح محفوظة ✓ (${shippingCredStatus.apiTokenMasked})`;
+        badge.className = 'cred-badge';
+        clearBtn.hidden = false;
+      } else {
+        badge.textContent = 'أدخل مفاتيح API للتفعيل';
+        badge.className = 'cred-badge empty';
+        clearBtn.hidden = !(shippingCredStatus.hasApiId || shippingCredStatus.hasApiToken);
+      }
+    }
+
+    function getVisibleWilayas() {
+      if (!shippingSettings || !Array.isArray(shippingSettings.wilayas)) return [];
+      const q = val('wilayaSearch').trim().toLowerCase();
+      const filter = val('wilayaFilter') || 'all';
+      return shippingSettings.wilayas.filter(w => {
+        if (filter === 'new' && w.code <= 58) return false;
+        if (filter === 'active' && !w.active) return false;
+        if (filter === 'inactive' && w.active) return false;
+        if (q) {
+          const codeStr = String(w.code).padStart(2, '0');
+          const hay = `${codeStr} ${w.code} ${w.name} ${w.nameFr}`.toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderWilayasTable() {
+      if (!shippingSettings) return;
+      const body = document.getElementById('wilayasRows');
+      body.replaceChildren();
+      const visible = getVisibleWilayas();
+      const activeTotal = shippingSettings.wilayas.filter(w => w.active).length;
+      document.getElementById('wilayasStats').textContent = `${activeTotal} ولاية مفعّلة من أصل ${shippingSettings.wilayas.length} ولاية (المعروض: ${visible.length})`;
+
+      const frag = document.createDocumentFragment();
+      visible.forEach(w => {
+        const tr = el('tr', { class: w.active ? '' : 'inactive-row' });
+        const tdCode = el('td', { dir: 'ltr', style: 'font-weight:700;color:#475569;white-space:nowrap' }, String(w.code).padStart(2, '0'));
+        const tdName = el('td');
+        tdName.append(el('strong', {}, w.name));
+        if (w.code > 58) {
+          tdName.append(el('span', { class: 'new-wilaya-pill' }, 'ولاية جديدة'));
+        }
+        tdName.append(el('div', { style: 'font-size:12px;color:#64748b' }, w.nameFr));
+
+        const tdHome = el('td');
+        const homeIn = el('input', { type: 'number', min: '0', max: '100000' });
+        homeIn.value = w.home;
+        homeIn.addEventListener('input', () => {
+          w.home = Math.max(0, Math.round(Number(homeIn.value) || 0));
+          shippingDirty = true;
+        });
+        tdHome.append(homeIn);
+
+        const tdDesk = el('td');
+        const deskIn = el('input', { type: 'number', min: '0', max: '100000' });
+        deskIn.value = w.desk;
+        deskIn.addEventListener('input', () => {
+          w.desk = Math.max(0, Math.round(Number(deskIn.value) || 0));
+          shippingDirty = true;
+        });
+        tdDesk.append(deskIn);
+
+        const tdActive = el('td');
+        const chk = el('input', { type: 'checkbox' });
+        chk.checked = Boolean(w.active);
+        chk.addEventListener('change', () => {
+          w.active = chk.checked;
+          tr.className = w.active ? '' : 'inactive-row';
+          shippingDirty = true;
+          syncCitiesFieldFromShipping();
+          const activeNow = shippingSettings.wilayas.filter(x => x.active).length;
+          document.getElementById('wilayasStats').textContent = `${activeNow} ولاية مفعّلة من أصل ${shippingSettings.wilayas.length} ولاية (المعروض: ${visible.length})`;
+        });
+        tdActive.append(chk);
+
+        tr.append(tdCode, tdName, tdHome, tdDesk, tdActive);
+        frag.append(tr);
+      });
+      body.append(frag);
+    }
+
+    function syncCitiesFieldFromShipping() {
+      if (!shippingSettings || !Array.isArray(shippingSettings.wilayas)) return;
+      const activeNames = shippingSettings.wilayas.filter(w => w.active).map(w => w.name);
+      if (activeNames.length) {
+        document.getElementById('citiesField').value = activeNames.join('\n');
+        data.cities = activeNames;
+      }
+    }
+
+    function renderShippingSection() {
+      if (!shippingSettings) return;
+      const originSelect = document.getElementById('shippingOriginWilaya');
+      originSelect.replaceChildren();
+      shippingSettings.wilayas.forEach(w => {
+        originSelect.append(el('option', { value: String(w.code) }, `${String(w.code).padStart(2, '0')} — ${w.name} (${w.nameFr})`));
+      });
+      originSelect.value = String(shippingSettings.originWilayaCode || 24);
+      document.getElementById('shippingCarrier').value = shippingSettings.carrier || 'manual';
+      document.getElementById('shippingEcotrackUrl').value = shippingSettings.ecotrackBaseUrl || '';
+      document.getElementById('shippingFreeThreshold').value = shippingSettings.freeShippingThreshold || 0;
+      document.getElementById('shippingHomeEnabled').checked = shippingSettings.homeDeliveryEnabled !== false;
+      document.getElementById('shippingDeskEnabled').checked = shippingSettings.stopDeskEnabled !== false;
+      document.getElementById('shippingApiId').value = '';
+      document.getElementById('shippingApiToken').value = '';
+      document.getElementById('shippingApiId').placeholder = shippingCredStatus.hasApiId
+        ? `محفوظ (${shippingCredStatus.apiIdMasked}) — اتركه فارغاً للإبقاء عليه`
+        : 'أدخل المعرّف (API ID / Key)';
+      document.getElementById('shippingApiToken').placeholder = shippingCredStatus.hasApiToken
+        ? `محفوظ (${shippingCredStatus.apiTokenMasked}) — اتركه فارغاً للإبقاء عليه`
+        : 'أدخل الرمز السري (API Token)';
+
+      const statusEl = document.getElementById('shippingSyncStatus');
+      statusEl.textContent = shippingSettings.lastSyncedAt
+        ? `آخر مزامنة ناجحة مع شركة التوصيل: ${formatOrderDate(shippingSettings.lastSyncedAt)}`
+        : 'لم تتم المزامنة التلقائية بعد — يتم استخدام الأسعار المحفوظة في الجدول أدناه.';
+
+      updateCarrierFieldsVisibility();
+      renderWilayasTable();
+    }
+
+    async function loadShipping() {
+      try {
+        const response = await fetch(API + '/shipping', { cache: 'no-store' });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.settings) return;
+        shippingSettings = result.settings;
+        shippingCredStatus = result.credentialsStatus || shippingCredStatus;
+        shippingPresets = result.presets || {};
+        shippingDirty = false;
+        renderShippingSection();
+      } catch {}
+    }
+
+    function collectShippingSettings() {
+      if (!shippingSettings) return null;
+      const carrier = val('shippingCarrier') || 'manual';
+      return {
+        ...shippingSettings,
+        originWilayaCode: Number(val('shippingOriginWilaya')) || 24,
+        carrier,
+        carrierLabel: shippingPresets[carrier]?.name || shippingSettings.carrierLabel || carrier,
+        ecotrackBaseUrl: val('shippingEcotrackUrl').trim(),
+        freeShippingThreshold: Math.max(0, Math.round(Number(val('shippingFreeThreshold')) || 0)),
+        homeDeliveryEnabled: checkedVal('shippingHomeEnabled'),
+        stopDeskEnabled: checkedVal('shippingDeskEnabled'),
+      };
+    }
+
+    async function saveShippingSettings({ clearCreds = false } = {}) {
+      const collected = collectShippingSettings();
+      if (!collected) return false;
+      const btn = document.getElementById('saveShipping');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ الحفظ…';
+      try {
+        const apiId = val('shippingApiId').trim();
+        const apiToken = val('shippingApiToken').trim();
+        const body = {
+          settings: collected,
+          credentials: clearCreds
+            ? { clear: true }
+            : (apiId || apiToken ? { apiId, apiToken } : undefined),
+        };
+        const response = await fetch(API + '/shipping', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const result = await responseJson(response);
+        if (!response.ok) throw Error(result.error || 'تعذر حفظ إعدادات التوصيل.');
+        shippingSettings = result.settings;
+        shippingCredStatus = result.credentialsStatus || shippingCredStatus;
+        shippingDirty = false;
+        syncCitiesFieldFromShipping();
+        renderShippingSection();
+        notify(result.message || 'تم حفظ أسعار التوصيل بنجاح ✅');
+        return true;
+      } catch (error) {
+        notify(error.message || 'تعذر حفظ إعدادات التوصيل.', true);
+        return false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 حفظ إعدادات وأسعار التوصيل';
+      }
+    }
+
+    async function syncShippingFromCarrier() {
+      const collected = collectShippingSettings();
+      if (!collected) return;
+      const btn = document.getElementById('syncShippingFees');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ المزامنة…';
+      try {
+        const response = await fetch(API + '/shipping/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            carrier: collected.carrier,
+            originWilayaCode: collected.originWilayaCode,
+            ecotrackBaseUrl: collected.ecotrackBaseUrl,
+            apiId: val('shippingApiId').trim(),
+            apiToken: val('shippingApiToken').trim(),
+          }),
+        });
+        const result = await responseJson(response);
+        if (!response.ok) throw Error(result.error || 'تعذرت المزامنة مع شركة التوصيل.');
+        shippingSettings = result.settings;
+        shippingCredStatus = result.credentialsStatus || shippingCredStatus;
+        shippingDirty = false;
+        syncCitiesFieldFromShipping();
+        renderShippingSection();
+        notify(result.message || 'تمت مزامنة أسعار التوصيل بنجاح ✅');
+      } catch (error) {
+        notify(error.message || 'تعذرت المزامنة مع شركة التوصيل.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 مزامنة الأسعار من شركة التوصيل';
+      }
+    }
+
+    // أحداث قسم التوصيل
+    document.getElementById('productShippingMode').addEventListener('change', toggleProductShippingCustom);
+    document.getElementById('shippingCarrier').addEventListener('change', () => {
+      shippingDirty = true;
+      updateCarrierFieldsVisibility();
+    });
+    document.querySelectorAll('.preset-chip[data-ecotrack]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.getElementById('shippingEcotrackUrl').value = chip.dataset.ecotrack || '';
+        shippingDirty = true;
+      });
+    });
+    document.getElementById('saveShipping').addEventListener('click', () => saveShippingSettings());
+    document.getElementById('syncShippingFees').addEventListener('click', syncShippingFromCarrier);
+    document.getElementById('clearShippingCreds').addEventListener('click', () => {
+      if (!confirm('هل تريد مسح مفاتيح API المحفوظة لشركة التوصيل؟')) return;
+      saveShippingSettings({ clearCreds: true });
+    });
+    document.getElementById('resetDefaultShipping').addEventListener('click', () => {
+      if (!shippingSettings) return;
+      const origin = Number(val('shippingOriginWilaya')) || 24;
+      const east = new Set([4, 5, 12, 18, 19, 21, 23, 24, 25, 36, 40, 41, 43, 60, 62]);
+      const highlands = new Set([3, 7, 17, 30, 32, 39, 45, 47, 51, 55, 57, 59, 61, 65, 66, 69]);
+      const south = new Set([1, 8, 49, 52, 53, 58]);
+      const deepSouth = new Set([11, 33, 37, 50, 54, 56]);
+      shippingSettings.wilayas.forEach(w => {
+        if (w.code === origin) { w.home = 400; w.desk = 250; }
+        else if (east.has(w.code)) { w.home = 600; w.desk = 400; }
+        else if (highlands.has(w.code)) { w.home = 900; w.desk = 550; }
+        else if (south.has(w.code)) { w.home = 1300; w.desk = 850; }
+        else if (deepSouth.has(w.code)) { w.home = 1600; w.desk = 1000; }
+        else { w.home = 700; w.desk = 450; }
+        w.active = true;
+      });
+      shippingDirty = true;
+      syncCitiesFieldFromShipping();
+      renderWilayasTable();
+      notify('تمت تعبئة الأسعار الافتراضية للـ 69 ولاية. اضغط «حفظ إعدادات وأسعار التوصيل» للاعتماد.');
+    });
+    document.getElementById('wilayaSearch').addEventListener('input', renderWilayasTable);
+    document.getElementById('wilayaFilter').addEventListener('change', renderWilayasTable);
+    document.getElementById('enableAllWilayas').addEventListener('click', () => {
+      if (!shippingSettings) return;
+      shippingSettings.wilayas.forEach(w => { w.active = true; });
+      shippingDirty = true;
+      syncCitiesFieldFromShipping();
+      renderWilayasTable();
+    });
+    document.getElementById('disableAllWilayas').addEventListener('click', () => {
+      if (!shippingSettings) return;
+      shippingSettings.wilayas.forEach(w => { w.active = false; });
+      shippingDirty = true;
+      renderWilayasTable();
+    });
+    document.getElementById('applyBulkRates').addEventListener('click', () => {
+      const hRaw = val('bulkHomePrice').trim();
+      const dRaw = val('bulkDeskPrice').trim();
+      if (!hRaw && !dRaw) return notify('أدخل سعر المنزل أو سعر المكتب أولاً.', true);
+      const visible = getVisibleWilayas();
+      visible.forEach(w => {
+        if (hRaw !== '') w.home = Math.max(0, Math.round(Number(hRaw) || 0));
+        if (dRaw !== '') w.desk = Math.max(0, Math.round(Number(dRaw) || 0));
+      });
+      shippingDirty = true;
+      renderWilayasTable();
+      notify(`تم تحديث أسعار ${visible.length} ولاية. اضغط «حفظ إعدادات وأسعار التوصيل» للاعتماد.`);
+    });
+
     // الطلبات
     document.getElementById('refreshOrders').addEventListener('click', () => loadOrders());
     document.getElementById('exportOrdersCsv').addEventListener('click', exportOrdersCsv);
@@ -2073,6 +2845,7 @@
     // التحميل الأولي
     (async () => {
       try {
+        await loadShipping();
         const managed = await refreshProductList();
         if (managed && activeProductSlug) return;
         document.getElementById('publish').hidden = false;

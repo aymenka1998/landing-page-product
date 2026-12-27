@@ -28,6 +28,9 @@ const {
   resolveContainedPath,
   validateImageBuffer,
 } = require('./lib/image-security');
+const { createShippingStore } = require('./lib/shipping-store');
+const { buildCredentialsStatus, validateShippingSettings } = require('./lib/shipping');
+const { CARRIER_PRESETS, dispatchOrderToCarrier, syncCarrierFees } = require('./lib/carriers');
 
 const runFile = promisify(execFile);
 const scrypt = promisify(crypto.scrypt);
@@ -109,8 +112,11 @@ function createApp(options = {}) {
   const LANDING_PROJECT = options.landingProject || path.resolve(__dirname, '..', 'product-landing');
   const CONFIG_PATH = options.configPath || path.join(LANDING_PROJECT, 'src', 'config', 'product.json');
   const BACKUP_PATH = options.backupPath || path.join(path.dirname(CONFIG_PATH), 'product.backup.json');
+  const SHIPPING_PATH = options.shippingPath || path.join(path.dirname(CONFIG_PATH), 'shipping.json');
+  const SHIPPING_BACKUP_PATH = options.shippingBackupPath || path.join(path.dirname(CONFIG_PATH), 'shipping.backup.json');
   const IMAGES_DIR = options.imagesDir || path.join(LANDING_PROJECT, 'public', 'images');
   const AUTH_PATH = options.authPath || path.join(__dirname, '.dashboard-auth.json');
+  const SHIPPING_SECRETS_PATH = options.shippingSecretsPath || path.join(path.dirname(AUTH_PATH), '.shipping-secrets.json');
   const ALLOWED_IMAGES = schema.localImageSlots;
   const MAX_IMAGE_BYTES = schema.limits.maxImageBytes;
   const imageTypes = new Set(schema.allowedImageMimes);
@@ -124,6 +130,14 @@ function createApp(options = {}) {
     : (!options.configPath && hasSupabaseEnv);
 
   const callSheet = options.callSheet || defaultCallSheet;
+  const carrierFetch = options.carrierFetch;
+  const shippingStore = createShippingStore({
+    useSupabase,
+    shippingPath: SHIPPING_PATH,
+    shippingBackupPath: SHIPPING_BACKUP_PATH,
+    secretsPath: SHIPPING_SECRETS_PATH,
+    supabaseRest,
+  });
   const runGit = options.runGit || ((args) => runFile('git', args, { cwd: LANDING_PROJECT, windowsHide: true }));
   const rateLimiter = createRateLimiter(schema.rateLimit);
   const lock = createKeyedLock();
@@ -764,6 +778,160 @@ function createApp(options = {}) {
     }
   });
 
+  app.get('/api/shipping', async (_req, res) => {
+    setNoStore(res);
+    try {
+      const settings = await shippingStore.loadSettings();
+      const { credentials, source } = await shippingStore.loadCredentials();
+      return res.json({
+        settings,
+        credentialsStatus: buildCredentialsStatus(credentials, source),
+        presets: CARRIER_PRESETS,
+      });
+    } catch (error) {
+      return res.status(error.status || 503).json({ error: error.message || 'تعذر تحميل إعدادات التوصيل.' });
+    }
+  });
+
+  app.put('/api/shipping', async (req, res) => {
+    setNoStore(res);
+    try {
+      const body = req.body || {};
+      const payload = body.settings && typeof body.settings === 'object' ? body.settings : body;
+      const check = validateShippingSettings(payload);
+      if (!check.valid) return res.status(400).json({ error: check.error });
+
+      const saved = await lock.withLock('shipping-config', async () => shippingStore.saveSettings(check.normalized));
+      let credentialsStatus;
+      if (body.credentials && typeof body.credentials === 'object') {
+        const hasUpdate = Boolean(
+          body.credentials.clear ||
+          (typeof body.credentials.apiId === 'string' && body.credentials.apiId.trim() !== '') ||
+          (typeof body.credentials.apiToken === 'string' && body.credentials.apiToken.trim() !== ''),
+        );
+        if (hasUpdate) {
+          credentialsStatus = await lock.withLock('shipping-secrets', async () => shippingStore.saveCredentials({
+            apiId: body.credentials.apiId,
+            apiToken: body.credentials.apiToken,
+            clear: Boolean(body.credentials.clear),
+          }));
+        }
+      }
+      if (!credentialsStatus) {
+        const { credentials, source } = await shippingStore.loadCredentials();
+        credentialsStatus = buildCredentialsStatus(credentials, source);
+      }
+      return res.json({
+        success: true,
+        message: 'تم حفظ إعدادات وأسعار التوصيل للـ 69 ولاية بنجاح.',
+        settings: saved,
+        credentialsStatus,
+      });
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.message || 'تعذر حفظ إعدادات التوصيل.' });
+    }
+  });
+
+  app.post('/api/shipping/sync', async (req, res) => {
+    setNoStore(res);
+    try {
+      const body = req.body || {};
+      const currentSettings = await shippingStore.loadSettings();
+      const carrier = typeof body.carrier === 'string' ? body.carrier : currentSettings.carrier;
+      const originWilayaCode = Number(body.originWilayaCode || currentSettings.originWilayaCode || 24);
+      const ecotrackBaseUrl = typeof body.ecotrackBaseUrl === 'string'
+        ? body.ecotrackBaseUrl
+        : currentSettings.ecotrackBaseUrl;
+
+      let { credentials } = await shippingStore.loadCredentials();
+      const overrideApiId = typeof body.apiId === 'string' && body.apiId.trim() ? body.apiId.trim() : '';
+      const overrideApiToken = typeof body.apiToken === 'string' && body.apiToken.trim() ? body.apiToken.trim() : '';
+      if (overrideApiId || overrideApiToken) {
+        await lock.withLock('shipping-secrets', async () => shippingStore.saveCredentials({
+          apiId: overrideApiId,
+          apiToken: overrideApiToken,
+        }));
+        credentials = (await shippingStore.loadCredentials()).credentials;
+      }
+
+      const synced = await syncCarrierFees({
+        carrier,
+        originWilayaCode,
+        ecotrackBaseUrl,
+        credentials,
+        currentWilayas: currentSettings.wilayas,
+        ...(carrierFetch ? { fetchImpl: carrierFetch } : {}),
+      });
+
+      const updatedSettings = await lock.withLock('shipping-config', async () => shippingStore.saveSettings({
+        ...currentSettings,
+        carrier,
+        carrierLabel: CARRIER_PRESETS[carrier]?.name || currentSettings.carrierLabel,
+        originWilayaCode,
+        ecotrackBaseUrl,
+        lastSyncedAt: synced.syncedAt,
+        wilayas: synced.wilayas,
+      }));
+      const { credentials: finalCreds, source } = await shippingStore.loadCredentials();
+
+      return res.json({
+        success: true,
+        message: `تمت مزامنة أسعار ${synced.directMatches} ولاية مباشرة${synced.inheritedMatches ? ` وورثت ${synced.inheritedMatches} ولاية جديدة تسعيرة ولايتها الأم تلقائياً` : ''}.`,
+        settings: updatedSettings,
+        credentialsStatus: buildCredentialsStatus(finalCreds, source),
+        directMatches: synced.directMatches,
+        inheritedMatches: synced.inheritedMatches,
+      });
+    } catch (error) {
+      return res.status(error.status || 502).json({ error: error.message || 'تعذرت مزامنة أسعار التوصيل.' });
+    }
+  });
+
+  app.post('/api/shipping/dispatch', async (req, res) => {
+    setNoStore(res);
+    try {
+      const body = req.body || {};
+      const order = body.order && typeof body.order === 'object' ? body.order : null;
+      if (!order) return res.status(400).json({ error: 'بيانات الطلب غير صالحة.' });
+
+      const settings = await shippingStore.loadSettings();
+      const { credentials } = await shippingStore.loadCredentials();
+      const carrier = typeof body.carrier === 'string' && body.carrier ? body.carrier : settings.carrier;
+
+      const dispatched = await dispatchOrderToCarrier({
+        carrier,
+        settings,
+        credentials,
+        order,
+        ...(carrierFetch ? { fetchImpl: carrierFetch } : {}),
+      });
+
+      let sheetUpdated = false;
+      try {
+        const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+        const sheetTab = await readCurrentSheetTab(slug);
+        await callSheet('update', {
+          ...(Number.isInteger(Number(order.rowNumber)) && Number(order.rowNumber) >= 2 ? { rowNumber: Number(order.rowNumber) } : {}),
+          ...(order.orderId ? { orderId: String(order.orderId).trim() } : {}),
+          status: 'قيد التوصيل',
+          carrier: dispatched.carrier,
+          trackingCode: dispatched.tracking,
+          ...(sheetTab ? { sheetTab } : {}),
+        });
+        sheetUpdated = true;
+      } catch {}
+
+      return res.json({
+        success: true,
+        message: `تم إرسال الطلب إلى ${CARRIER_PRESETS[dispatched.carrier]?.name || dispatched.carrier} بنجاح — رقم التتبع: ${dispatched.tracking}`,
+        ...dispatched,
+        sheetUpdated,
+      });
+    } catch (error) {
+      return res.status(error.status || 502).json({ error: error.message || 'تعذر إرسال الطلب إلى شركة التوصيل.' });
+    }
+  });
+
   app.post('/api/assistant', async (req, res) => {
     setNoStore(res);
     try {
@@ -776,7 +944,7 @@ function createApp(options = {}) {
   app.post('/api/publish', async (_req, res) => {
     setNoStore(res);
     const attempt = await lock.tryWithLock('git-publish', async () => {
-      const publishPaths = ['src/config/product.json', 'src/config/getProduct.ts', 'public/images'];
+      const publishPaths = ['src/config/product.json', 'src/config/shipping.json', 'src/config/getProduct.ts', 'public/images'];
       const { stdout: status } = await runGit(['status', '--porcelain', '--', ...publishPaths]);
       if (!status.trim()) {
         return { statusCode: 200, body: { success: false, message: 'لا توجد تغييرات في بيانات المنتج أو الصور للنشر.' } };

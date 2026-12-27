@@ -5,7 +5,8 @@
 
 const ORDER_HEADERS = [
   'timestamp', 'orderId', 'status', 'customerName', 'phone', 'product',
-  'unitPrice', 'quantity', 'city', 'address', 'total', 'notes', 'rawJson',
+  'unitPrice', 'quantity', 'subtotal', 'deliveryType', 'shippingFee',
+  'city', 'address', 'total', 'carrier', 'trackingCode', 'notes', 'rawJson',
 ];
 
 function doGet(e) {
@@ -167,6 +168,25 @@ function updateOrderStatus_(sheet, data, e) {
   }
 
   sheet.getRange(rowNumber, statusColumn).setValue(safeCell_(String(data.status || '')));
+
+  if (data.carrier !== undefined && String(data.carrier).trim() !== '') {
+    let carrierCol = headers.indexOf('carrier') + 1;
+    if (!carrierCol) {
+      carrierCol = sheet.getLastColumn() + 1;
+      sheet.getRange(1, carrierCol).setValue('carrier');
+      headers.push('carrier');
+    }
+    sheet.getRange(rowNumber, carrierCol).setValue(safeCell_(String(data.carrier).trim()));
+  }
+  if (data.trackingCode !== undefined && String(data.trackingCode).trim() !== '') {
+    let trackingCol = headers.indexOf('trackingCode') + 1;
+    if (!trackingCol) {
+      trackingCol = sheet.getLastColumn() + 1;
+      sheet.getRange(1, trackingCol).setValue('trackingCode');
+      headers.push('trackingCode');
+    }
+    sheet.getRange(rowNumber, trackingCol).setValue(safeCell_(String(data.trackingCode).trim()));
+  }
   return json_({ success: true });
 }
 
@@ -215,9 +235,14 @@ function canonicalField_(header) {
     product: ['product', 'productname', 'المنتج', 'اسم المنتج'],
     unitPrice: ['unitprice', 'price', 'سعر الوحدة', 'السعر'],
     quantity: ['quantity', 'qty', 'الكمية'],
+    subtotal: ['subtotal', 'المجموع الفرعي', 'سعر المنتجات'],
+    deliveryType: ['deliverytype', 'delivery_type', 'نوع التوصيل', 'طريقة التوصيل'],
+    shippingFee: ['shippingfee', 'shipping_fee', 'shippingcost', 'deliveryfee', 'سعر التوصيل', 'تكلفة التوصيل'],
     city: ['city', 'province', 'المدينة', 'الولاية'],
     address: ['address', 'العنوان'],
     total: ['total', 'grandtotal', 'ordertotal', 'الإجمالي', 'المجموع', 'السعر الإجمالي'],
+    carrier: ['carrier', 'شركة التوصيل'],
+    trackingCode: ['trackingcode', 'tracking', 'رقم التتبع'],
     notes: ['notes', 'note', 'ملاحظات'],
   };
 

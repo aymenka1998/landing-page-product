@@ -12,6 +12,7 @@ const SENSITIVE_REL_PATHS = new Set([
   '.env.local',
   '.env.production',
   '.dashboard-auth.json',
+  '.shipping-secrets.json',
   '.dashboard-https.json',
   '.dashboard-server.pfx',
   'public/local-dashboard-root.cer',
@@ -89,7 +90,7 @@ function main() {
 
   fs.writeFileSync(path.join(ROOT, 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`, 'utf8');
 
-  const testRun = spawnSync(process.execPath, ['--test', 'test/batch1-parity.test.js', 'test/batch2-failure-scenarios.test.js', 'test/batch3-ui-regression.test.js'], {
+  const testRun = spawnSync(process.execPath, ['--test', 'test/batch1-parity.test.js', 'test/batch2-failure-scenarios.test.js', 'test/batch3-ui-regression.test.js', 'test/batch4-shipping-carriers.test.js'], {
     cwd: ROOT,
     encoding: 'utf8',
   });

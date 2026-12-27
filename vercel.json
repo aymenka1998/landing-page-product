@@ -8,6 +8,7 @@
   "rewrites": [
     { "source": "/", "destination": "/api/page" },
     { "source": "/index.html", "destination": "/api/page" },
-    { "source": "/api/auth/:action", "destination": "/api/auth?action=:action" }
+    { "source": "/api/auth/:action", "destination": "/api/auth?action=:action" },
+    { "source": "/api/shipping/:action", "destination": "/api/shipping?action=:action" }
   ]
 }
