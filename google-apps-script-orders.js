@@ -6,7 +6,8 @@
 const ORDER_HEADERS = [
   'timestamp', 'orderId', 'status', 'customerName', 'phone', 'product',
   'unitPrice', 'quantity', 'subtotal', 'deliveryType', 'shippingFee',
-  'city', 'address', 'total', 'carrier', 'trackingCode', 'notes', 'rawJson',
+  'city', 'address', 'total', 'carrier', 'trackingCode',
+  'riskScore', 'riskLabel', 'riskReasons', 'notes', 'rawJson',
 ];
 
 function doGet(e) {
@@ -243,6 +244,9 @@ function canonicalField_(header) {
     total: ['total', 'grandtotal', 'ordertotal', 'الإجمالي', 'المجموع', 'السعر الإجمالي'],
     carrier: ['carrier', 'شركة التوصيل'],
     trackingCode: ['trackingcode', 'tracking', 'رقم التتبع'],
+    riskScore: ['riskscore', 'risk_score', 'درجة الخطورة'],
+    riskLabel: ['risklabel', 'risk_label', 'حالة الأمان'],
+    riskReasons: ['riskreasons', 'risk_reasons', 'أسباب التنبيه'],
     notes: ['notes', 'note', 'ملاحظات'],
   };
 
