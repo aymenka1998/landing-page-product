@@ -12,6 +12,7 @@
   <title>لوحة تحكم المنتج — StoreDz</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     :root {
       --primary: #0f766e;
       --primary-hover: #0d5e58;
@@ -1417,7 +1418,13 @@
       const digits = String(raw || '').replace(/\D/g, '');
       if (!digits) return '';
       if (digits.startsWith('0') && digits.length === 10) return '213' + digits.slice(1);
+      if (/^[567]\d{8}$/.test(digits)) return '213' + digits;
       return digits;
+    }
+
+    function formatDisplayPhone(raw) {
+      const s = String(raw || '').trim();
+      return /^[567]\d{8}$/.test(s) ? '0' + s : s;
     }
 
     function sanitizeTelHref(raw) {
@@ -1499,7 +1506,7 @@
         const tr = el('tr');
         tr.style.borderTop = '1px solid #e2e8f0';
         const rawOrderId = orderValue(order, ['orderId', 'id', 'رقم الطلب', 'معرف الطلب']);
-        const rawPhone = String(orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب']));
+        const rawPhone = formatDisplayPhone(orderValue(order, ['phone', 'phoneNumber', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب']));
         const rawDeliveryType = String(orderValue(order, ['deliveryType', 'delivery_type', 'نوع التوصيل', 'طريقة التوصيل'])).toLowerCase();
         const isDesk = rawDeliveryType === 'desk' || rawDeliveryType === 'stopdesk' || rawDeliveryType.includes('مكتب');
         const hasDeliveryType = rawDeliveryType !== '—' && rawDeliveryType !== '';

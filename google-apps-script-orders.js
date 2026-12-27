@@ -73,6 +73,7 @@ function doPost(e) {
       if (header === 'rawJson') return safeCell_(JSON.stringify(incoming));
       const canonical = canonicalField_(header);
       const rawValue = (canonical && order[canonical] !== undefined) ? order[canonical] : (incoming[header] ?? '');
+      if (canonical === 'phone' && /^0\d{8,14}$/.test(String(rawValue))) return "'" + String(rawValue);
       return typeof rawValue === 'number' ? rawValue : safeCell_(rawValue);
     });
 

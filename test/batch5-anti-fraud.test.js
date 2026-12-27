@@ -265,6 +265,7 @@ test('Phone normalization treats 0X, +213X, and 00213X as identical in blacklist
   assert.equal(normalizePhone('00213 550 11 22 33'), '0550112233');
   assert.equal(normalizePhone('+213 0550 11 22 33'), '0550112233');
   assert.equal(normalizePhone('002130550112233'), '0550112233');
+  assert.equal(normalizePhone('696741267'), '0696741267'); // Google Sheets stripped leading zero
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storedz-phone-norm-'));
   try {
