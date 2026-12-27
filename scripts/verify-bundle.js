@@ -94,7 +94,7 @@ function main() {
 
   fs.writeFileSync(path.join(ROOT, 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`, 'utf8');
 
-  const testRun = spawnSync(process.execPath, ['--test', 'test/batch1-parity.test.js', 'test/batch2-failure-scenarios.test.js', 'test/batch3-ui-regression.test.js', 'test/batch4-shipping-carriers.test.js'], {
+  const testRun = spawnSync(process.execPath, ['--test', 'test/batch1-parity.test.js', 'test/batch2-failure-scenarios.test.js', 'test/batch3-ui-regression.test.js', 'test/batch4-shipping-carriers.test.js', 'test/batch5-anti-fraud.test.js'], {
     cwd: ROOT,
     encoding: 'utf8',
   });

@@ -47,10 +47,15 @@ function doPost(e) {
     return json_({ success: true, filtered: true });
   }
 
-  const phone = String(order.phone || '').replace(/[\s()-]/g, '');
+  let phone = String(order.phone || '').replace(/[\s().-]/g, '');
+  if (/^002130[567]\d{8}$/.test(phone)) phone = '0' + phone.slice(6);
+  else if (/^00213[567]\d{8}$/.test(phone)) phone = '0' + phone.slice(5);
+  else if (/^\+?2130[567]\d{8}$/.test(phone)) phone = '0' + phone.replace(/^\+/, '').slice(4);
+  else if (/^\+?213[567]\d{8}$/.test(phone)) phone = '0' + phone.replace(/^\+/, '').slice(3);
+  else if (/^[567]\d{8}$/.test(phone)) phone = '0' + phone;
   const name = String(order.customerName || '').trim();
   const quantity = Number(order.quantity || incoming?.qty || 1);
-  if (!name || name.length > 120 || !/^(?:0[567]\d{8}|\+?213[567]\d{8})$/.test(phone) ||
+  if (!name || name.length > 120 || !/^0[567]\d{8}$/.test(phone) ||
       !Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
     return json_({ success: false, error: 'بيانات الطلب غير مكتملة أو رقم الهاتف/الكمية غير صالح.' });
   }

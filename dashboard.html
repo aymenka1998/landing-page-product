@@ -1868,7 +1868,7 @@
           if (added.length) alertNewOrders(added);
         }
         knownOrderIds = ids;
-        orders = incoming;
+        orders = incoming.slice().reverse();
         rebuildOrderIndex();
         document.getElementById('ordersNotice').textContent = 'تم تحميل الطلبات من Google Sheets. يتم التحقق تلقائياً كل 30 ثانية.';
         renderOrders({ resetLimit: false });
