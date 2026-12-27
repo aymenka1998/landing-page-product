@@ -51,3 +51,20 @@ test('start-product.bat opens https only when TLS files exist and http otherwise
   assert.match(bat, /https:\/\/localhost:4000/);
   assert.match(bat, /http:\/\/localhost:4000/);
 });
+
+test('order deletion is wired consistently across dashboard UI, server.js, lib/orders.js, and Google Apps Script', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'dashboard.html'), 'utf8');
+  const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const ordersLib = fs.readFileSync(path.join(ROOT, 'lib', 'orders.js'), 'utf8');
+  const gasSrc = fs.readFileSync(path.join(ROOT, 'google-apps-script-orders.js'), 'utf8');
+
+  assert.match(html, /async function deleteOrder\(/);
+  assert.match(html, /method:\s*'DELETE'/);
+  assert.match(html, /<th>حذف<\/th>/);
+  assert.match(serverSrc, /app\.delete\('\/api\/orders'/);
+  assert.match(ordersLib, /\['GET',\s*'PATCH',\s*'DELETE'\]/);
+  assert.match(ordersLib, /callSheet\('delete'/);
+  assert.match(gasSrc, /data\.action === 'delete'/);
+  assert.match(gasSrc, /function deleteOrder_\(/);
+  assert.match(gasSrc, /sheet\.deleteRow\(rowNumber\)/);
+});

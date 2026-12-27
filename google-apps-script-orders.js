@@ -35,6 +35,7 @@ function doPost(e) {
   const sheet = getOrderSheet_(data.sheetTab);
   if (data.action === 'list') return listOrders_(sheet);
   if (data.action === 'update') return updateOrderStatus_(sheet, data, e);
+  if (data.action === 'delete') return deleteOrder_(sheet, data, e);
 
   const incoming = { ...(data.order || data.data || data) };
   delete incoming.token;
@@ -195,6 +196,51 @@ function updateOrderStatus_(sheet, data, e) {
     sheet.getRange(rowNumber, trackingCol).setValue(safeCell_(String(data.trackingCode).trim()));
   }
   return json_({ success: true });
+}
+
+function deleteOrder_(sheet, data, e) {
+  if (!isAuthorized_(data.token || (e.parameter && e.parameter.token))) {
+    return json_({ success: false, error: 'غير مصرح.' });
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const allValues = sheet.getDataRange().getValues();
+    if (allValues.length < 2) {
+      return json_({ success: false, error: 'لا توجد طلبات للحذف.' });
+    }
+
+    const headers = allValues[0].map(String);
+    const idColumn = headers.indexOf('orderId');
+    let rowNumber = -1;
+
+    const requestedOrderId = typeof data.orderId === 'string' ? data.orderId.trim() : '';
+    if (requestedOrderId && idColumn >= 0) {
+      for (let i = 1; i < allValues.length; i++) {
+        if (String(allValues[i][idColumn] || '').trim() === requestedOrderId) {
+          rowNumber = i + 1;
+          break;
+        }
+      }
+      if (rowNumber < 2) {
+        return json_({ success: false, error: 'لم يتم العثور على الطلب المطلوب. حدّث القائمة وحاول مجدداً.' });
+      }
+    } else {
+      rowNumber = Number(data.rowNumber);
+      if (!Number.isInteger(rowNumber) || rowNumber < 2 || rowNumber > allValues.length) {
+        return json_({ success: false, error: 'رقم الطلب غير صالح.' });
+      }
+      if (allValues.length > 2 && rowNumber === 2 && isDisplayHeader_(allValues[1])) {
+        return json_({ success: false, error: 'لا يمكن حذف صف عناوين الجدول.' });
+      }
+    }
+
+    sheet.deleteRow(rowNumber);
+    return json_({ success: true, deletedRow: rowNumber, orderId: requestedOrderId || undefined });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function safeCell_(value) {

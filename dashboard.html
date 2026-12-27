@@ -1230,6 +1230,7 @@
                   <th>الشحن / التتبع</th>
                   <th>الأمان</th>
                   <th>الحالة</th>
+                  <th>حذف</th>
                 </tr>
               </thead>
               <tbody id="ordersRows"></tbody>
@@ -1624,7 +1625,7 @@
       if (!filtered.length) {
         pagination.hidden = true;
         const tr = el('tr');
-        const td = el('td', { colspan: '13', style: 'padding:22px;text-align:center;color:#64748b' }, orders.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد طلبات أو لم يتم إعداد الاتصال بعد.');
+        const td = el('td', { colspan: '14', style: 'padding:22px;text-align:center;color:#64748b' }, orders.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد طلبات أو لم يتم إعداد الاتصال بعد.');
         tr.append(td);
         body.append(tr);
         return;
@@ -1754,6 +1755,13 @@
         });
         td.append(select);
         tr.append(td);
+
+        const delTd = el('td', { style: 'padding:12px 10px' });
+        const delBtn = el('button', { type: 'button', class: 'danger dispatch-btn', title: 'حذف الطلب نهائياً' }, '🗑️ حذف');
+        delBtn.addEventListener('click', () => deleteOrder(order, rawOrderId, delBtn));
+        delTd.append(delBtn);
+        tr.append(delTd);
+
         fragment.append(tr);
       });
       body.append(fragment);
@@ -1763,6 +1771,49 @@
         document.getElementById('ordersShowing').textContent = `يتم عرض ${slice.length} من أصل ${filtered.length} طلب`;
       } else {
         pagination.hidden = true;
+      }
+    }
+
+    async function deleteOrder(order, rawOrderId, btn) {
+      const customer = orderValue(order, ['customerName', 'name', 'الاسم', 'اسم العميل', 'الزبون']);
+      const label = rawOrderId !== '—' ? `${customer} (${formatOrderId(rawOrderId)})` : customer;
+      if (!confirm(`هل تريد حذف طلب «${label}» نهائياً من جدول الطلبات؟\nلا يمكن التراجع عن هذا الإجراء.`)) return;
+      btn.disabled = true;
+      const originalText = btn.textContent;
+      btn.textContent = 'جارٍ الحذف…';
+      try {
+        const params = new URLSearchParams();
+        if (activeProductSlug) params.set('slug', activeProductSlug);
+        const rowNum = Number(order.rowNumber);
+        if (Number.isInteger(rowNum) && rowNum >= 2) params.set('rowNumber', String(rowNum));
+        if (rawOrderId !== '—') params.set('orderId', String(rawOrderId));
+        const query = params.toString() ? `?${params.toString()}` : '';
+        const payload = {
+          ...(Number.isInteger(rowNum) && rowNum >= 2 ? { rowNumber: rowNum } : {}),
+          ...(rawOrderId !== '—' ? { orderId: String(rawOrderId) } : {}),
+        };
+        const response = await fetch(API + '/orders' + query, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const result = await responseJson(response);
+        if (!response.ok) throw Error(result.error);
+        const deletedRow = Number(result.deletedRow || rowNum);
+        const idx = orders.indexOf(order);
+        if (idx >= 0) orders.splice(idx, 1);
+        if (Number.isInteger(deletedRow) && deletedRow >= 2) {
+          orders.forEach(o => {
+            if (Number(o.rowNumber) > deletedRow) o.rowNumber = Number(o.rowNumber) - 1;
+          });
+        }
+        rebuildOrderIndex();
+        renderOrders();
+        notify('تم حذف الطلب بنجاح 🗑️');
+      } catch (error) {
+        notify(error.message || 'تعذر حذف الطلب. تأكد من تحديث ونشر أحدث نسخة من Google Apps Script.', true);
+        btn.disabled = false;
+        btn.textContent = originalText;
       }
     }
 

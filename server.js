@@ -394,6 +394,29 @@ function createApp(options = {}) {
     }
   });
 
+  app.delete('/api/orders', async (req, res) => {
+    setNoStore(res);
+    try {
+      const source = req.body && typeof req.body === 'object' ? req.body : {};
+      const rowNumber = source.rowNumber ?? req.query?.rowNumber;
+      const orderId = source.orderId ?? req.query?.orderId;
+      const validRow = Number.isInteger(Number(rowNumber)) && Number(rowNumber) >= 2;
+      const validId = typeof orderId === 'string' && orderId.trim().length > 0 && orderId.trim().length <= 80;
+      if (!validRow && !validId) {
+        return res.status(400).json({ error: 'معرّف الطلب أو رقم صفّه غير صالح.' });
+      }
+      const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+      const sheetTab = await readCurrentSheetTab(slug);
+      res.json(await callSheet('delete', {
+        ...(validRow ? { rowNumber: Number(rowNumber) } : {}),
+        ...(validId ? { orderId: orderId.trim() } : {}),
+        ...(sheetTab ? { sheetTab } : {}),
+      }));
+    } catch (error) {
+      res.status(503).json({ error: error.message || 'تعذر حذف الطلب.' });
+    }
+  });
+
   if (useSupabase) {
     app.get('/api/products', async (_req, res) => {
       setNoStore(res);
