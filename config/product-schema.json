@@ -17,6 +17,9 @@
     "maxCities": 200,
     "maxFeatures": 20,
     "maxFaq": 30,
+    "maxVariantColors": 30,
+    "maxVariantSizes": 30,
+    "maxVariantNameLength": 60,
     "minPasswordLength": 8,
     "maxPasswordLength": 256
   },

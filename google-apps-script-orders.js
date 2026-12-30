@@ -5,10 +5,34 @@
 
 const ORDER_HEADERS = [
   'timestamp', 'orderId', 'status', 'customerName', 'phone', 'product',
+  'variant', 'color', 'size',
   'unitPrice', 'quantity', 'subtotal', 'deliveryType', 'shippingFee',
   'city', 'address', 'total', 'carrier', 'trackingCode',
   'riskScore', 'riskLabel', 'riskReasons', 'notes', 'rawJson',
 ];
+
+const ORDER_STATUS_LIST = ['جديد', 'قيد التأكيد', 'مؤكد', 'قيد التوصيل', 'مكتمل', 'ملغي'];
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('🎛️ StoreDz')
+      .addItem('🎨 توحيد تصميم وأعمدة كل التبويبات', 'unifyAllOrderSheets')
+      .addToUi();
+  } catch (_) {}
+}
+
+// Run this function once from the Apps Script editor (Run -> unifyAllOrderSheets)
+// or from the "StoreDz" menu inside Google Sheets to unify headers & styling across all tabs.
+function unifyAllOrderSheets() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = spreadsheet.getSheets();
+  for (let i = 0; i < sheets.length; i++) {
+    const sheet = sheets[i];
+    ensureHeaders_(sheet);
+    styleOrderSheet_(sheet);
+  }
+}
 
 function doGet(e) {
   const params = e && e.parameter ? e.parameter : {};
@@ -130,6 +154,7 @@ function listOrders_(sheet) {
 
 function duplicateFingerprint_(order, sheetName) {
   const identity = [sheetName, order.phone, order.customerName.toLowerCase(), order.product || '',
+    order.variant || '', order.color || '', order.size || '',
     order.quantity, order.city || '', order.address || ''].join('|').toLowerCase();
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, identity);
   return Utilities.base64EncodeWebSafe(digest).replace(/=+$/, '');
@@ -265,8 +290,23 @@ function normalizeOrder_(incoming) {
 
 function ensureHeaders_(sheet) {
   const lastColumn = sheet.getLastColumn();
+  const lastRow = sheet.getLastRow();
   if (lastColumn === 0 || !String(sheet.getRange(1, 1).getValue() || '').trim()) {
     sheet.getRange(1, 1, 1, ORDER_HEADERS.length).setValues([ORDER_HEADERS]);
+    styleOrderSheet_(sheet);
+    return;
+  }
+
+  // If the tab has no order rows yet (only header row), rewrite the unified ordered headers cleanly.
+  if (lastRow <= 1) {
+    const current = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(String);
+    const sameOrder = current.length === ORDER_HEADERS.length &&
+      ORDER_HEADERS.every((h, idx) => current[idx] === h);
+    if (!sameOrder) {
+      sheet.getRange(1, 1, 1, Math.max(lastColumn, ORDER_HEADERS.length)).clearContent();
+      sheet.getRange(1, 1, 1, ORDER_HEADERS.length).setValues([ORDER_HEADERS]);
+      styleOrderSheet_(sheet);
+    }
     return;
   }
 
@@ -274,6 +314,119 @@ function ensureHeaders_(sheet) {
   const missing = ORDER_HEADERS.filter(header => !headers.includes(header));
   if (missing.length) {
     sheet.getRange(1, lastColumn + 1, 1, missing.length).setValues([missing]);
+    styleOrderSheet_(sheet);
+  }
+}
+
+function styleOrderSheet_(sheet) {
+  try {
+    const colCount = Math.max(sheet.getLastColumn(), ORDER_HEADERS.length);
+    if (colCount < 1) return;
+
+    const headerRange = sheet.getRange(1, 1, 1, colCount);
+    headerRange
+      .setBackground('#1b5e3a')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold')
+      .setFontSize(10)
+      .setVerticalAlignment('middle')
+      .setHorizontalAlignment('center');
+    sheet.setRowHeight(1, 34);
+    sheet.setFrozenRows(1);
+
+    const headers = headerRange.getValues()[0].map(h => String(h || '').trim());
+    const dataRows = Math.max(sheet.getLastRow() - 1, 50);
+
+    // Ensure customerName never has an accidental dropdown validation
+    const customerCol = headers.indexOf('customerName') + 1;
+    if (customerCol > 0) {
+      try {
+        sheet.getRange(2, customerCol, dataRows, 1).clearDataValidations().setNumberFormat('@');
+      } catch (_) {}
+    }
+
+    // Keep phone numbers as plain text so leading 0 is never stripped
+    const phoneCol = headers.indexOf('phone') + 1;
+    if (phoneCol > 0) {
+      sheet.getRange(2, phoneCol, dataRows, 1).setNumberFormat('@');
+    }
+
+    // Status dropdown + color badges
+    const statusCol = headers.indexOf('status') + 1;
+    if (statusCol > 0) {
+      const statusRange = sheet.getRange(2, statusCol, dataRows, 1);
+      try {
+        const rule = SpreadsheetApp.newDataValidation()
+          .requireValueInList(ORDER_STATUS_LIST, true)
+          .setAllowInvalid(true)
+          .build();
+        statusRange.setDataValidation(rule);
+        statusRange.setHorizontalAlignment('center').setFontWeight('bold');
+      } catch (_) {}
+
+      try {
+        const existingRules = sheet.getConditionalFormatRules().filter(r => {
+          const ranges = r.getRanges();
+          return !ranges.some(rg => rg.getColumn() === statusCol);
+        });
+        const statusPalette = [
+          ['جديد', '#dbeafe', '#1d4ed8'],
+          ['قيد التأكيد', '#f3e8ff', '#7e22ce'],
+          ['مؤكد', '#dcfce7', '#15803d'],
+          ['قيد التوصيل', '#fef9c3', '#a16207'],
+          ['مكتمل', '#bbf7d0', '#166534'],
+          ['تم التسليم', '#bbf7d0', '#166534'],
+          ['ملغي', '#fee2e2', '#b91c1c'],
+          ['مسترجع', '#fee2e2', '#b91c1c'],
+        ];
+        statusPalette.forEach(([label, bg, fg]) => {
+          existingRules.push(
+            SpreadsheetApp.newConditionalFormatRule()
+              .whenTextEqualTo(label)
+              .setBackground(bg)
+              .setFontColor(fg)
+              .setRanges([statusRange])
+              .build(),
+          );
+        });
+        sheet.setConditionalFormatRules(existingRules);
+      } catch (_) {}
+    }
+
+    // Readable column widths
+    const widths = {
+      timestamp: 155,
+      orderId: 130,
+      status: 120,
+      customerName: 150,
+      phone: 125,
+      product: 190,
+      variant: 140,
+      color: 100,
+      size: 90,
+      unitPrice: 95,
+      quantity: 80,
+      subtotal: 95,
+      deliveryType: 110,
+      shippingFee: 100,
+      city: 120,
+      address: 170,
+      total: 100,
+      carrier: 115,
+      trackingCode: 140,
+      riskScore: 90,
+      riskLabel: 110,
+      riskReasons: 180,
+      notes: 180,
+      rawJson: 140,
+    };
+    headers.forEach((h, idx) => {
+      if (widths[h]) {
+        try { sheet.setColumnWidth(idx + 1, widths[h]); } catch (_) {}
+      }
+    });
+  } catch (_) {
+    // Never fail an order write due to optional formatting (e.g., Google Sheets Table locks).
   }
 }
 
@@ -286,6 +439,9 @@ function canonicalField_(header) {
     customerName: ['customername', 'fullname', 'name', 'customer', 'الاسم', 'اسم العميل', 'الزبون'],
     phone: ['phone', 'phonenumber', 'mobile', 'الهاتف', 'رقم الهاتف', 'رقم الهاتف/واتساب'],
     product: ['product', 'productname', 'المنتج', 'اسم المنتج'],
+    variant: ['variant', 'الخيار', 'اللون والقياس', 'المواصفات'],
+    color: ['color', 'اللون'],
+    size: ['size', 'المقاس', 'القياس'],
     unitPrice: ['unitprice', 'price', 'سعر الوحدة', 'السعر'],
     quantity: ['quantity', 'qty', 'الكمية'],
     subtotal: ['subtotal', 'المجموع الفرعي', 'سعر المنتجات'],
