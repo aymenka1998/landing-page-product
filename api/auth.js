@@ -1,4 +1,5 @@
 const {
+  checkSupabaseHealth,
   clearSession,
   config,
   createAuthRecord,
@@ -198,10 +199,24 @@ async function handlePassword(req, res) {
   }
 }
 
+async function handleHealth(req, res) {
+  if (req.method !== 'GET') return res.status(405).end();
+  const admin = await getAdmin(req, res).catch(() => null);
+  if (!admin) return res.status(401).json({ error: 'سجّل الدخول لمتابعة استخدام لوحة التحكم.' });
+  const supabase = await checkSupabaseHealth();
+  return res.json({
+    mode: 'cloud',
+    supabase,
+    googleSheetsConfigured: Boolean(process.env.GOOGLE_SHEET_WEBHOOK && process.env.GOOGLE_SHEET_ACCESS_TOKEN),
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+  });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const action = resolveAction(req);
   if (action === 'status') return handleStatus(req, res);
+  if (action === 'health') return handleHealth(req, res);
   if (action === 'login') return handleLogin(req, res);
   if (action === 'logout') return handleLogout(req, res);
   if (action === 'setup') return handleSetup(req, res);

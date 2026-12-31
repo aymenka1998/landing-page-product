@@ -6,7 +6,7 @@ const { runBenchmarks } = require('./benchmark-orders');
 
 const ROOT = path.resolve(__dirname, '..');
 
-const IGNORED_DIRS = new Set(['node_modules', '.git', '.vercel', 'clients', 'exports']);
+const IGNORED_DIRS = new Set(['node_modules', '.git', '.vercel', 'clients', 'exports', 'dist-desktop']);
 const SENSITIVE_REL_PATHS = new Set([
   '.env',
   '.env.local',
@@ -94,7 +94,11 @@ function main() {
 
   fs.writeFileSync(path.join(ROOT, 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`, 'utf8');
 
-  const testRun = spawnSync(process.execPath, ['--test', 'test/batch1-parity.test.js', 'test/batch2-failure-scenarios.test.js', 'test/batch3-ui-regression.test.js', 'test/batch4-shipping-carriers.test.js', 'test/batch5-anti-fraud.test.js', 'test/batch6-review-screenshots.test.js'], {
+  const testFiles = fs.readdirSync(path.join(ROOT, 'test'))
+    .filter((f) => f.endsWith('.test.js'))
+    .sort()
+    .map((f) => `test/${f}`);
+  const testRun = spawnSync(process.execPath, ['--test', ...testFiles], {
     cwd: ROOT,
     encoding: 'utf8',
   });

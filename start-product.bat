@@ -12,13 +12,10 @@ if not exist "%~dp0node_modules" (
   pause
   exit /b 1
 )
-if not exist "%~dp0..\product-landing\node_modules" (
-  echo Run setup.bat first to install the landing page components.
-  pause
-  exit /b 1
+if exist "%~dp0..\product-landing\node_modules" (
+  start "Product preview" /D "%~dp0..\product-landing" cmd /k "npm run dev"
+  timeout /t 2 /nobreak >nul
 )
-start "Product preview" /D "%~dp0..\product-landing" cmd /k "npm run dev"
-timeout /t 3 /nobreak >nul
 if exist "%~dp0.dashboard-server.pfx" if exist "%~dp0.dashboard-https.json" (
   start "Product dashboard" "https://localhost:4000"
   echo Starting the dashboard at https://localhost:4000 ...

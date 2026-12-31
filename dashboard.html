@@ -996,6 +996,141 @@
       font-size: 11.5px;
       font-weight: 700;
     }
+    .dropzone {
+      border: 2px dashed #94a3b8;
+      border-radius: 14px;
+      padding: 22px 18px;
+      text-align: center;
+      background: #f8fafc;
+      color: #334155;
+      cursor: pointer;
+      transition: border-color .18s ease, background-color .18s ease, transform .15s ease;
+      margin: 12px 0 16px;
+    }
+    .dropzone:hover,
+    .dropzone.drag-active {
+      border-color: var(--primary);
+      background: #f0fdfa;
+      color: #0f766e;
+    }
+    .dropzone.drag-active {
+      transform: scale(1.005);
+    }
+    .dropzone-title {
+      font-weight: 800;
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+    .dropzone-sub {
+      font-size: 13px;
+      color: #64748b;
+    }
+    .image-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .image-card-head h4 {
+      margin: 0;
+    }
+    .drag-handle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: grab;
+      user-select: none;
+    }
+    .image-slot-card.dragging {
+      opacity: 0.45;
+      border-style: dashed;
+    }
+    .image-slot-card.drag-over {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18);
+    }
+    .pull-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .pull-row input {
+      flex: 1 1 280px;
+    }
+    .pull-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .pull-item {
+      border: 2px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 8px;
+      background: #ffffff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .pull-item.selected {
+      border-color: var(--primary);
+      background: #f0fdfa;
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.14);
+    }
+    .pull-item img {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #f1f5f9;
+    }
+    .pull-item-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #334155;
+      font-weight: 700;
+    }
+    .health-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .health-chip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .health-chip.ok {
+      border-color: #a7f3d0;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    .health-chip.err {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
     @media (max-width: 820px) {
       .layer-grid, .reviews-grid { grid-template-columns: 1fr; }
       .variant-color-row { grid-template-columns: 48px 1fr; }
@@ -1262,9 +1397,34 @@
 
       <!-- قسم الصور -->
       <section class="section" id="images">
+        <div class="card" id="imagePullCard">
+          <h3>🌐 سحب الصور من رابط (صفحة منتج أو رابط صورة مباشر)</h3>
+          <p class="notice">الصق رابط صفحة منتج (متجر، مورد، كتالوج) أو رابط صورة مباشر يبدأ بـ <code>https://</code> لسحب الصور تلقائياً وحفظها بأمان داخل متجرك (مع فحص أمان SSRF ونوع الملف).</p>
+          <div class="pull-row">
+            <input id="imagePullUrl" type="url" dir="ltr" placeholder="https://example.com/product-page أو https://.../photo.jpg" aria-label="رابط سحب الصور">
+            <button id="imagePullExtractBtn" type="button">🔎 سحب الصور من الرابط</button>
+          </div>
+          <div id="imagePullPanel" hidden>
+            <div class="actions" style="margin-top:12px;justify-content:space-between;align-items:center">
+              <span id="imagePullStatus" class="notice" style="margin:0;font-weight:700;color:#0f766e"></span>
+              <div class="actions">
+                <button id="imagePullSelectAll" type="button" class="secondary">تحديد المتاح</button>
+                <button id="imagePullImportBtn" type="button" disabled>⬇️ استيراد الصور المحددة</button>
+                <button id="imagePullClearBtn" type="button" class="secondary">إغلاق</button>
+              </div>
+            </div>
+            <div id="imagePullResults" class="pull-grid"></div>
+          </div>
+        </div>
+
         <div class="card">
-          <h3>الصور وأوصافها</h3>
+          <h3>🖼️ الصور وأوصافها (سحب وإفلات + إعادة ترتيب)</h3>
           <p class="notice" id="imageCount"></p>
+          <div id="imageDropzone" class="dropzone" tabindex="0" role="button" aria-label="اسحب وأفلت صور المنتج هنا أو اضغط لاختيار عدة صور">
+            <div class="dropzone-title">📥 اسحب الصور وأفلتها هنا للرفع المباشر (يدعم عدة صور دفعة واحدة)</div>
+            <div class="dropzone-sub">أو اضغط هنا لاختيار صور JPG / PNG / WebP من جهازك (حتى 6 صور، بحد أقصى 4MB لكل صورة). يمكنك أيضاً سحب بطاقات الصور أدناه لإعادة ترتيبها.</div>
+            <input id="imageMultiInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          </div>
           <button id="addImage" type="button" class="secondary">+ إضافة صورة</button>
           <div class="images" id="imageFields"></div>
         </div>
@@ -1697,6 +1857,18 @@
 
       <!-- قسم الأمان وتغيير كلمة المرور -->
       <section class="section" id="security">
+        <div class="card" style="max-width:760px">
+          <div class="top" style="margin-bottom:8px">
+            <div>
+              <h3>🩺 فحص صحة الاتصال و Supabase</h3>
+              <p class="notice" style="margin-bottom:0">تحقق من اتصال قاعدة البيانات والجداول وحاوية الصور <code>product-images</code> وجاهزية Google Sheets والمساعد الذكي دون كشف أي مفاتيح سرية.</p>
+            </div>
+            <button id="runHealthCheck" type="button" class="secondary">🔄 فحص الاتصال الآن</button>
+          </div>
+          <p id="healthSummary" class="notice" style="margin-top:8px">اضغط «فحص الاتصال الآن» للتأكد من جاهزية Supabase والخدمات.</p>
+          <div id="healthGrid" class="health-grid"></div>
+        </div>
+
         <div class="card" style="max-width:560px">
           <h3>🔑 تغيير كلمة المرور</h3>
           <p class="notice">يمكنك تحديث كلمة مرور لوحة التحكم مباشرة من هنا. يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.</p>
@@ -1789,6 +1961,10 @@
     let shippingPresets = {};
     let shippingDirty = false;
     let securityOverview = null;
+    let saveInFlight = null;
+    let dragImageIndex = null;
+    let pulledImageCandidates = [];
+    let selectedPulledUrls = new Set();
     const imageLabels = ['الصورة الرئيسية', 'الصورة 2', 'الصورة 3', 'الصورة 4', 'الصورة 5', 'الصورة 6'];
     const navItems = [
       ['product', '📦 المنتج'],
@@ -2593,14 +2769,66 @@
       const im = document.getElementById('imageFields');
       im.replaceChildren();
       const images = Array.isArray(data.images) ? data.images : [];
-      document.getElementById('imageCount').textContent = `عدد الصور: ${images.length} من 6 (الحد الأدنى صورتان — الحد الأقصى 4MB للصورة)${pendingImages ? ' — جارٍ اختيار الصورة الجديدة' : ''}`;
+      document.getElementById('imageCount').textContent = `عدد الصور: ${images.length} من 6 (الحد الأدنى صورتان — الحد الأقصى 4MB للصورة)${pendingImages ? ' — جارٍ رفع الصور…' : ''}`;
       document.getElementById('addImage').disabled = images.length >= 6 || pendingImages > 0;
       images.forEach((item, i) => {
         const label = imageLabels[i] || `الصورة ${i + 1}`;
-        const box = el('div', { class: 'card' });
-        box.append(el('h4', {}, label));
+        const box = el('div', { class: 'card image-slot-card', draggable: 'true' });
+        box.dataset.index = String(i);
+
+        const head = el('div', { class: 'image-card-head' });
+        head.append(el('h4', {}, label));
+        const orderControls = el('div', { style: 'display:flex;align-items:center;gap:6px' });
+        const handle = el('span', { class: 'drag-handle', title: 'اسحب البطاقة لتغيير ترتيب الصورة' }, '⠿ ترتيب');
+        const moveUp = el('button', { type: 'button', class: 'secondary', style: 'padding:4px 8px;font-size:12px', title: 'تحريك للأمام' }, '◀');
+        moveUp.disabled = i === 0;
+        moveUp.addEventListener('click', () => moveImageSlot(i, i - 1));
+        const moveDown = el('button', { type: 'button', class: 'secondary', style: 'padding:4px 8px;font-size:12px', title: 'تحريك للخلف' }, '▶');
+        moveDown.disabled = i === images.length - 1;
+        moveDown.addEventListener('click', () => moveImageSlot(i, i + 1));
+        orderControls.append(moveUp, moveDown, handle);
+        head.append(orderControls);
+        box.append(head);
+
+        box.addEventListener('dragstart', event => {
+          if (event.target && ['INPUT', 'TEXTAREA', 'BUTTON'].includes(event.target.tagName)) {
+            event.preventDefault();
+            return;
+          }
+          dragImageIndex = i;
+          box.classList.add('dragging');
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(i));
+          }
+        });
+        box.addEventListener('dragend', () => {
+          dragImageIndex = null;
+          box.classList.remove('dragging');
+          im.querySelectorAll('.drag-over').forEach(node => node.classList.remove('drag-over'));
+        });
+        box.addEventListener('dragover', event => {
+          event.preventDefault();
+          box.classList.add('drag-over');
+        });
+        box.addEventListener('dragleave', () => box.classList.remove('drag-over'));
+        box.addEventListener('drop', async event => {
+          event.preventDefault();
+          box.classList.remove('drag-over');
+          const files = event.dataTransfer?.files;
+          if (files && files.length > 0) {
+            await uploadFileToSlot(files[0], i);
+            return;
+          }
+          if (dragImageIndex !== null && dragImageIndex !== i) {
+            const fromIdx = dragImageIndex;
+            dragImageIndex = null;
+            await moveImageSlot(fromIdx, i);
+          }
+        });
+
         if (item.src) box.append(el('img', { src: imagePreviewSrc(item.src), alt: item.title || label }));
-        else box.append(el('p', { class: 'notice' }, 'ارفع صورة لهذا العنصر'));
+        else box.append(el('p', { class: 'notice' }, 'ارفع صورة لهذا العنصر أو اسحب صورة وأفلتها هنا'));
         field(box, 'العنوان', 'imgTitle' + i, item.title ?? '');
         field(box, 'الوصف', 'imgDesc' + i, item.desc || '', true);
         const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' });
@@ -3059,6 +3287,7 @@
         const remove = el('button', { type: 'button', class: 'secondary', style: 'margin-top:10px' }, 'حذف');
         remove.addEventListener('click', () => {
           items.splice(index, 1);
+          isDirty = true;
           renderCollection(id, key, items, fields);
         });
         card.append(remove);
@@ -3190,75 +3419,214 @@
     }
 
     async function save(silent = false, extraOptions = {}) {
-      if (shippingDirty) {
-        const shipOk = await saveShippingSettings();
-        if (!shipOk) return false;
-      }
-      collect();
-      const b = document.getElementById('save');
-      b.disabled = true;
-      b.textContent = 'جارٍ الحفظ…';
-      try {
-        const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
-        const payload = extraOptions?.applyLandingUrlToAll
-          ? { ...data, applyLandingUrlToAll: true }
-          : data;
-        const r = await fetch(API + '/product' + query, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const j = await r.json();
-        if (!r.ok) throw Error(j.error);
-        isDirty = false;
-        if (activeProductSlug) {
-          activeProductSlug = data.slug;
-          await refreshProductList(activeProductSlug);
-        } else if (!isCloudManaged) {
-          document.getElementById('rollback').hidden = false;
+      if (saveInFlight) return saveInFlight;
+      saveInFlight = (async () => {
+        if (shippingDirty) {
+          const shipOk = await saveShippingSettings();
+          if (!shipOk) return false;
         }
-        if (!silent) notify(j.message || 'تم حفظ التغييرات بنجاح ✅');
+        collect();
+        const b = document.getElementById('save');
+        b.disabled = true;
+        b.textContent = 'جارٍ الحفظ…';
+        try {
+          const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+          const payload = extraOptions?.applyLandingUrlToAll
+            ? { ...data, applyLandingUrlToAll: true }
+            : data;
+          const r = await fetch(API + '/product' + query, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const j = await responseJson(r);
+          if (!r.ok) throw Error(j.error);
+          isDirty = false;
+          if (activeProductSlug) {
+            activeProductSlug = data.slug;
+            await refreshProductList(activeProductSlug);
+          } else if (!isCloudManaged) {
+            document.getElementById('rollback').hidden = false;
+          }
+          if (!silent) notify(j.message || 'تم حفظ التغييرات بنجاح ✅', Boolean(j.failedCount));
+          return true;
+        } catch (e) {
+          notify(e.message || 'فشل الحفظ', true);
+          return false;
+        } finally {
+          b.disabled = false;
+          b.textContent = '💾 حفظ التغييرات';
+          saveInFlight = null;
+        }
+      })();
+      return saveInFlight;
+    }
+
+    async function uploadFileToSlot(file, slot, { skipSave = false, skipRefresh = false } = {}) {
+      if (!file) return false;
+      if (file.size > MAX_IMAGE_BYTES || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        notify('الصورة يجب أن تكون JPG أو PNG أو WebP وأقل من 4MB', true);
+        return false;
+      }
+      if (!skipSave && isDirty) {
+        collect();
+        if (!await save(true)) return false;
+      }
+      const fd = new FormData();
+      fd.append('slot', String(slot));
+      fd.append('image', file);
+      const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+      try {
+        const r = await fetch(API + '/upload' + query, { method: 'POST', body: fd });
+        const j = await responseJson(r).catch(() => null);
+        if (!r.ok) throw Error(j?.error || (r.status === 413 ? 'حجم الصورة أكبر من الحد المسموح (4MB).' : 'فشل رفع الصورة'));
+        if (!skipRefresh) {
+          const response = await fetch(API + '/product' + query, { cache: 'no-store' });
+          const refreshed = await responseJson(response);
+          if (!response.ok) throw Error(refreshed.error || 'تم رفع الصورة لكن تعذر تحديث بيانات اللوحة.');
+          handleLocalProductHeaders(response);
+          data = refreshed;
+          isDirty = false;
+          render();
+          notify('تم رفع الصورة وحفظها ✅');
+        }
         return true;
       } catch (e) {
-        notify(e.message || 'فشل الحفظ', true);
+        notify(e.message || 'فشل رفع الصورة', true);
         return false;
-      } finally {
-        b.disabled = false;
-        b.textContent = '💾 حفظ التغييرات';
       }
     }
 
     async function upload(input, slot) {
-      if (!input.files[0]) return;
-      const f = input.files[0];
-      if (f.size > MAX_IMAGE_BYTES || !['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
-        notify('الصورة يجب أن تكون JPG أو PNG أو WebP وأقل من 4MB', true);
+      if (!input.files?.[0]) return;
+      await uploadFileToSlot(input.files[0], slot);
+    }
+
+    async function uploadMultipleFiles(fileList) {
+      const files = [...(fileList || [])].filter(Boolean);
+      if (!files.length) return;
+      const currentCount = Array.isArray(data.images) ? data.images.length : 0;
+      const remaining = Math.max(0, 6 - currentCount);
+      if (remaining <= 0) {
+        notify('وصلت للحد الأقصى للصور (6 صور). احذف صورة أو أسقط الصورة الجديدة فوق بطاقة صورة لاستبدالها.', true);
         return;
       }
-      collect();
-      if (!await save(true)) return;
-      const fd = new FormData();
-      fd.append('slot', String(slot));
-      fd.append('image', f);
+      if (isDirty) {
+        collect();
+        if (!await save(true)) return;
+      }
+      const batch = files.slice(0, remaining);
+      pendingImages = batch.length;
+      render();
+      let uploadedCount = 0;
+      try {
+        for (let idx = 0; idx < batch.length; idx++) {
+          const slot = currentCount + uploadedCount;
+          const ok = await uploadFileToSlot(batch[idx], slot, { skipSave: true, skipRefresh: true });
+          if (ok) uploadedCount++;
+        }
+        if (uploadedCount > 0) {
+          const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+          const response = await fetch(API + '/product' + query, { cache: 'no-store' });
+          const refreshed = await responseJson(response);
+          if (response.ok && refreshed) {
+            handleLocalProductHeaders(response);
+            data = refreshed;
+            isDirty = false;
+          }
+          notify(uploadedCount === 1 ? 'تم رفع الصورة وحفظها ✅' : `تم رفع وحفظ ${uploadedCount} صور بنجاح ✅`);
+        }
+      } finally {
+        pendingImages = 0;
+        render();
+      }
+    }
+
+    async function moveImageSlot(fromIndex, toIndex) {
+      const images = Array.isArray(data.images) ? data.images : [];
+      if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= images.length || toIndex >= images.length) return;
+      if (isDirty) {
+        collect();
+        if (!await save(true)) return;
+      }
+      const order = images.map((_, idx) => idx);
+      const [moved] = order.splice(fromIndex, 1);
+      order.splice(toIndex, 0, moved);
       const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
       try {
-        const r = await fetch(API + '/upload' + query, { method: 'POST', body: fd });
-        const j = await r.json().catch(() => null);
-        if (!r.ok) throw Error(j?.error || (r.status === 413 ? 'حجم الصورة أكبر من الحد المسموح (4MB).' : 'فشل رفع الصورة'));
-        const response = await fetch(API + '/product' + query, { cache: 'no-store' });
-        const refreshed = await response.json();
-        if (!response.ok) throw Error(refreshed.error || 'تم رفع الصورة لكن تعذر تحديث بيانات اللوحة.');
-        data = refreshed;
+        const r = await fetch(API + '/image' + query, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order }),
+        });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر إعادة ترتيب الصور.');
+        data.images = j.images || data.images;
+        if (j.variants) data.variants = j.variants;
+        isDirty = false;
         render();
-        notify('تم رفع الصورة وحفظها ✅');
+        notify('تم تحديث ترتيب الصور وتحديث ربط الألوان تلقائياً ✅');
       } catch (e) {
-        notify(e.message || 'فشل رفع الصورة', true);
+        notify(e.message || 'تعذر إعادة ترتيب الصور.', true);
       }
+    }
+
+    function renderPulledImages() {
+      const panel = document.getElementById('imagePullPanel');
+      const grid = document.getElementById('imagePullResults');
+      const status = document.getElementById('imagePullStatus');
+      const importBtn = document.getElementById('imagePullImportBtn');
+      grid.replaceChildren();
+      if (!pulledImageCandidates.length) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      const remaining = Math.max(0, 6 - (Array.isArray(data.images) ? data.images.length : 0));
+      status.textContent = `تم العثور على ${pulledImageCandidates.length} صورة — المحدد: ${selectedPulledUrls.size} (المساحة المتاحة: ${remaining} من 6)`;
+      importBtn.disabled = selectedPulledUrls.size === 0 || remaining <= 0;
+
+      const frag = document.createDocumentFragment();
+      pulledImageCandidates.forEach((item, idx) => {
+        const isSelected = selectedPulledUrls.has(item.url);
+        const card = el('div', { class: 'pull-item' + (isSelected ? ' selected' : '') });
+        const img = el('img', { src: item.url, alt: item.alt || `صورة ${idx + 1}`, loading: 'lazy', referrerpolicy: 'no-referrer' });
+        img.addEventListener('error', () => { card.style.opacity = '0.45'; });
+        const meta = el('label', { class: 'pull-item-meta' });
+        const chk = el('input', { type: 'checkbox' });
+        chk.checked = isSelected;
+        const toggle = () => {
+          if (selectedPulledUrls.has(item.url)) {
+            selectedPulledUrls.delete(item.url);
+          } else {
+            if (remaining > 0 && selectedPulledUrls.size >= remaining) {
+              notify(`يمكنك تحديد ${remaining} صور كحد أقصى حسب الخانات المتاحة.`, true);
+              chk.checked = false;
+              return;
+            }
+            selectedPulledUrls.add(item.url);
+          }
+          renderPulledImages();
+        };
+        chk.addEventListener('change', e => { e.stopPropagation(); toggle(); });
+        card.addEventListener('click', e => {
+          if (e.target === chk) return;
+          toggle();
+        });
+        meta.append(chk, el('span', {}, item.alt ? item.alt.slice(0, 26) : `صورة #${idx + 1}`));
+        card.append(img, meta);
+        frag.append(card);
+      });
+      grid.append(frag);
     }
 
     async function deleteImage(index) {
       if ((data.images || []).length <= 2) return notify('يجب إبقاء صورتين على الأقل', true);
       if (!confirm('هل تريد حذف هذه الصورة نهائياً؟')) return;
+      if (isDirty) {
+        collect();
+        if (!await save(true)) return;
+      }
       const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
       try {
         const r = await fetch(API + '/image' + query, {
@@ -3266,16 +3634,16 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ index }),
         });
-        const j = await r.json();
+        const j = await responseJson(r);
         if (!r.ok) throw Error(j.error);
         const refreshedRes = await fetch(API + '/product' + query, { cache: 'no-store' });
-        const refreshed = await refreshedRes.json().catch(() => null);
+        const refreshed = await responseJson(refreshedRes);
         if (!refreshedRes.ok || !refreshed) throw Error(refreshed?.error || 'تم حذف الصورة لكن تعذر تحديث بيانات اللوحة.');
         handleLocalProductHeaders(refreshedRes);
         data = refreshed;
         isDirty = false;
         render();
-        notify('تم حذف الصورة ✅');
+        notify('تم حذف الصورة وتحديث ربط الألوان ✅');
       } catch (e) {
         notify(e.message || 'فشل حذف الصورة', true);
       }
@@ -3359,9 +3727,11 @@
 
     // الأزرار الأساسية
     document.getElementById('addFeature').addEventListener('click', () => {
+      isDirty = true;
       renderCollection('featuresEditor', 'features', [...readCollection('featuresEditor'), { icon: '✨', title: '', description: '' }], [['icon', 'الأيقونة'], ['title', 'عنوان الميزة'], ['description', 'الوصف']]);
     });
     document.getElementById('addFaq').addEventListener('click', () => {
+      isDirty = true;
       renderCollection('faqEditor', 'faq', [...readCollection('faqEditor'), { question: '', answer: '' }], [['question', 'السؤال'], ['answer', 'الإجابة']]);
     });
     document.getElementById('save').addEventListener('click', () => save());
@@ -3438,7 +3808,7 @@
       try {
         if (!await save()) return;
         const r = await fetch(API + '/publish', { method: 'POST' });
-        const j = await r.json();
+        const j = await responseJson(r);
         if (!r.ok) throw Error(j.error);
         notify(j.message || 'سيظهر التحديث على موقعك خلال 1-2 دقيقة');
       } catch (err) {
@@ -4452,12 +4822,15 @@
     document.getElementById('productSelector').addEventListener('change', async event => {
       const slug = event.target.value;
       if (slug === activeProductSlug) return;
-      if (isDirty && !confirm('لديك تعديلات غير محفوظة. هل تريد تجاهلها وفتح المنتج الآخر؟')) {
+      if ((isDirty || shippingDirty) && !confirm('لديك تعديلات غير محفوظة. هل تريد تجاهلها وفتح المنتج الآخر؟')) {
         event.target.value = activeProductSlug;
         return;
       }
       try {
         await loadProduct(slug);
+        if (document.getElementById('orders').classList.contains('active')) {
+          loadOrders({ notifyIncoming: false });
+        }
       } catch (error) {
         notify(error.message, true);
       }
@@ -4638,6 +5011,196 @@
         notify(error.message || 'تعذر تحميل بيانات المنتج.', true);
       }
     })();
+
+    // سحب وإفلات الصور المتعددة + سحب الصور من رابط
+    const imageDropzone = document.getElementById('imageDropzone');
+    const imageMultiInput = document.getElementById('imageMultiInput');
+    imageDropzone.addEventListener('click', () => {
+      if (pendingImages) return;
+      imageMultiInput.value = '';
+      imageMultiInput.click();
+    });
+    imageDropzone.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        imageDropzone.click();
+      }
+    });
+    imageMultiInput.addEventListener('change', () => {
+      if (imageMultiInput.files?.length) uploadMultipleFiles(imageMultiInput.files);
+    });
+    ['dragenter', 'dragover'].forEach(evName => {
+      imageDropzone.addEventListener(evName, event => {
+        event.preventDefault();
+        imageDropzone.classList.add('drag-active');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evName => {
+      imageDropzone.addEventListener(evName, event => {
+        event.preventDefault();
+        imageDropzone.classList.remove('drag-active');
+      });
+    });
+    imageDropzone.addEventListener('drop', event => {
+      const files = event.dataTransfer?.files;
+      if (files && files.length) uploadMultipleFiles(files);
+    });
+
+    const reviewCardEl = document.getElementById('reviews');
+    if (reviewCardEl) {
+      reviewCardEl.addEventListener('dragover', event => event.preventDefault());
+      reviewCardEl.addEventListener('drop', event => {
+        const file = event.dataTransfer?.files?.[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        event.preventDefault();
+        const revInput = document.getElementById('reviewFileInput');
+        if (revInput && typeof DataTransfer !== 'undefined') {
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          revInput.files = dt.files;
+          revInput.dispatchEvent(new Event('change'));
+        }
+      });
+    }
+
+    document.getElementById('imagePullExtractBtn').addEventListener('click', async () => {
+      const urlInput = document.getElementById('imagePullUrl');
+      const rawUrl = urlInput.value.trim();
+      if (!rawUrl) return notify('أدخل رابط صفحة المنتج أو رابط صورة مباشر أولاً.', true);
+      const btn = document.getElementById('imagePullExtractBtn');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ سحب الصور…';
+      try {
+        const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+        const r = await fetch(API + '/image' + query, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'extract', url: rawUrl }),
+        });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر سحب الصور من الرابط.');
+        pulledImageCandidates = Array.isArray(j.images) ? j.images : [];
+        selectedPulledUrls = new Set();
+        const remaining = Math.max(0, 6 - (Array.isArray(data.images) ? data.images.length : 0));
+        if (pulledImageCandidates.length === 0) {
+          renderPulledImages();
+          return notify('لم يتم العثور على صور صالحة في هذا الرابط. جرّب لصق رابط صورة مباشر.', true);
+        }
+        pulledImageCandidates.slice(0, Math.min(remaining, pulledImageCandidates.length)).forEach(item => selectedPulledUrls.add(item.url));
+        renderPulledImages();
+        notify(`تم العثور على ${pulledImageCandidates.length} صورة. اختر ما تريد ثم اضغط «استيراد الصور المحددة».`);
+      } catch (err) {
+        notify(err.message || 'تعذر سحب الصور من الرابط.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔎 سحب الصور من الرابط';
+      }
+    });
+
+    document.getElementById('imagePullSelectAll').addEventListener('click', () => {
+      const remaining = Math.max(0, 6 - (Array.isArray(data.images) ? data.images.length : 0));
+      if (selectedPulledUrls.size > 0) {
+        selectedPulledUrls.clear();
+      } else {
+        pulledImageCandidates.slice(0, remaining).forEach(item => selectedPulledUrls.add(item.url));
+      }
+      renderPulledImages();
+    });
+
+    document.getElementById('imagePullClearBtn').addEventListener('click', () => {
+      pulledImageCandidates = [];
+      selectedPulledUrls.clear();
+      renderPulledImages();
+    });
+
+    document.getElementById('imagePullImportBtn').addEventListener('click', async () => {
+      const urls = [...selectedPulledUrls];
+      if (!urls.length) return notify('اختر صورة واحدة على الأقل.', true);
+      if (isDirty) {
+        collect();
+        if (!await save(true)) return;
+      }
+      const btn = document.getElementById('imagePullImportBtn');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ استيراد وحفظ الصور…';
+      try {
+        const query = activeProductSlug ? `?slug=${encodeURIComponent(activeProductSlug)}` : '';
+        const r = await fetch(API + '/image' + query, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'import', urls }),
+        });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر استيراد الصور.');
+        const refreshedRes = await fetch(API + '/product' + query, { cache: 'no-store' });
+        const refreshed = await responseJson(refreshedRes);
+        if (refreshedRes.ok && refreshed) {
+          handleLocalProductHeaders(refreshedRes);
+          data = refreshed;
+          isDirty = false;
+        }
+        pulledImageCandidates = [];
+        selectedPulledUrls.clear();
+        renderPulledImages();
+        render();
+        notify(j.message || 'تم سحب الصور وحفظها بنجاح ✅', Boolean(j.failedCount));
+      } catch (err) {
+        notify(err.message || 'تعذر استيراد الصور.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⬇️ استيراد الصور المحددة';
+      }
+    });
+
+    // فحص صحة Supabase والخدمات
+    async function runHealthDiagnostics() {
+      const btn = document.getElementById('runHealthCheck');
+      const summary = document.getElementById('healthSummary');
+      const grid = document.getElementById('healthGrid');
+      btn.disabled = true;
+      btn.textContent = 'جارٍ الفحص…';
+      try {
+        const r = await fetch(API + '/auth/health', { cache: 'no-store' });
+        const j = await responseJson(r);
+        if (!r.ok) throw Error(j.error || 'تعذر فحص صحة الاتصال.');
+        grid.replaceChildren();
+        const addChip = (label, ok, detail) => {
+          const chip = el('div', { class: `health-chip ${ok ? 'ok' : 'err'}` });
+          chip.append(el('span', { style: 'font-weight:700' }, label), el('span', {}, detail));
+          grid.append(chip);
+        };
+
+        if (j.mode === 'local') {
+          summary.textContent = 'اللوحة تعمل بالوضع المحلي (ملف product.json).';
+          addChip('ملف product.json', Boolean(j.localConfigExists), j.localConfigExists ? 'متوفر ✓' : 'مفقود');
+        } else {
+          const sb = j.supabase || {};
+          summary.textContent = sb.ok
+            ? `اتصال Supabase سليم بالكامل (${sb.host || 'متصل'}) ✓`
+            : `يوجد خلل في إعداد Supabase (${(sb.missingTables || []).length} جدول غير جاهز أو حاوية الصور ناقصة). شغّل أحدث ملف supabase/schema.sql في SQL Editor.`;
+          addChip('تخزين product-images', Boolean(sb.storageBucket?.ok && sb.storageBucket?.public), sb.storageBucket?.ok ? (sb.storageBucket.public ? 'جاهز ✓' : 'غير عام') : (sb.storageBucket?.error || 'خطأ'));
+          for (const [tbl, info] of Object.entries(sb.tables || {})) {
+            addChip(tbl, Boolean(info?.ok), info?.ok ? 'جاهز ✓' : (info?.error || 'خطأ'));
+          }
+        }
+        addChip('Google Sheets الطلبات', Boolean(j.googleSheetsConfigured), j.googleSheetsConfigured ? 'مربوط ✓' : 'غير مضبوط');
+        addChip('المساعد الذكي Gemini', Boolean(j.geminiConfigured), j.geminiConfigured ? 'مربوط ✓' : 'اختياري');
+      } catch (err) {
+        summary.textContent = err.message || 'تعذر إتمام الفحص.';
+        notify(err.message || 'تعذر إتمام فحص الاتصال.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 فحص الاتصال الآن';
+      }
+    }
+    document.getElementById('runHealthCheck').addEventListener('click', runHealthDiagnostics);
+
+    window.addEventListener('beforeunload', event => {
+      if (isDirty || shippingDirty) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     let installPrompt = null;

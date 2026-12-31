@@ -1,4 +1,4 @@
-const { config, getAdmin, rest, sameOrigin, serviceHeaders } = require('../lib/supabase');
+const { buildMigratedProductRecord, config, getAdmin, parseSupabaseError, rest, sameOrigin, storageFetch } = require('../lib/supabase');
 const { getReferencedStoragePaths } = require('../lib/product-images');
 const { validateProductPayload, validateSlug } = require('../lib/product-validator');
 
@@ -13,19 +13,29 @@ module.exports = async function handler(req, res) {
   if (req.method === 'GET') {
     const response = await rest('products?select=slug,template_id,theme_color,sheet_tab,data,updated_at&order=created_at.asc');
     let rows = await response.json().catch(() => null);
-    if (!response.ok || !Array.isArray(rows)) return res.status(502).json({ error: 'تعذر تحميل قائمة المنتجات من Supabase.' });
+    if (!response.ok || !Array.isArray(rows)) {
+      const err = parseSupabaseError(response, rows, 'تعذر تحميل قائمة المنتجات من Supabase.');
+      return res.status(err.status || 502).json({ error: err.message });
+    }
     if (!rows.length) {
       const legacyResponse = await rest('product_settings?id=eq.1&select=data&limit=1');
       const legacyRows = await legacyResponse.json().catch(() => null);
-      if (!legacyResponse.ok) return res.status(502).json({ error: 'تعذر تحميل المنتج الحالي من Supabase.' });
+      if (!legacyResponse.ok) {
+        const err = parseSupabaseError(legacyResponse, legacyRows, 'تعذر تحميل المنتج الحالي من Supabase.');
+        return res.status(err.status || 502).json({ error: err.message });
+      }
       if (legacyRows?.[0]?.data && Object.keys(legacyRows[0].data).length) {
-        const data = { ...legacyRows[0].data, slug: DEFAULT_SLUG, template_id: 'classic', theme_color: '#7c3aed', sheet_tab: 'Orders' };
+        const record = buildMigratedProductRecord(legacyRows[0].data, DEFAULT_SLUG);
         const migrated = await rest('products', {
           method: 'POST',
           headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
-          body: JSON.stringify({ slug: DEFAULT_SLUG, template_id: 'classic', theme_color: '#7c3aed', sheet_tab: 'Orders', data }),
+          body: JSON.stringify(record),
         });
-        if (!migrated.ok) return res.status(502).json({ error: 'تعذر تجهيز المنتج الحالي ضمن قائمة المنتجات.' });
+        if (!migrated.ok) {
+          const migBody = await migrated.json().catch(() => null);
+          const err = parseSupabaseError(migrated, migBody, 'تعذر تجهيز المنتج الحالي ضمن قائمة المنتجات.');
+          return res.status(err.status || 502).json({ error: err.message });
+        }
         const refreshed = await rest('products?select=slug,template_id,theme_color,sheet_tab,data,updated_at&order=created_at.asc');
         rows = await refreshed.json().catch(() => null);
         if (!refreshed.ok || !Array.isArray(rows)) return res.status(502).json({ error: 'تعذر تحميل قائمة المنتجات بعد ترحيل المنتج الحالي.' });
@@ -71,9 +81,8 @@ module.exports = async function handler(req, res) {
         const referenced = await getReferencedStoragePaths();
         for (const storagePath of candidatePaths) {
           if (!referenced.has(storagePath)) {
-            await fetch(`${c.url}/storage/v1/object/product-images/${encodeURIComponent(storagePath)}`, {
+            await storageFetch(`object/product-images/${encodeURIComponent(storagePath)}`, {
               method: 'DELETE',
-              headers: serviceHeaders(),
             }).catch(() => {});
           }
         }

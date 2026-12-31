@@ -11,8 +11,22 @@ const multer = require('multer');
 const { generateProductDraft } = require('./lib/ai-assistant');
 const { callSheet: defaultCallSheet } = require('./lib/orders');
 const { getSchema } = require('./lib/schema-loader');
-const { validateProductPayload, validateSlug } = require('./lib/product-validator');
-const { config: supabaseConfig, rest: supabaseRest, serviceHeaders: supabaseServiceHeaders } = require('./lib/supabase');
+const { applyLegacyDefaults, validateProductPayload, validateSlug } = require('./lib/product-validator');
+const {
+  buildMigratedProductRecord,
+  checkSupabaseHealth,
+  config: supabaseConfig,
+  parseSupabaseError,
+  rest: supabaseRest,
+  serviceHeaders: supabaseServiceHeaders,
+  storageFetch: supabaseStorageFetch,
+} = require('./lib/supabase');
+const {
+  downloadAndValidateImage,
+  extractImagesFromUrl,
+  remapVariantImageIndicesOnDelete,
+  remapVariantImageIndicesOnReorder,
+} = require('./lib/image-pull');
 const { getReferencedStoragePaths, isReferencedByAnyProduct } = require('./lib/product-images');
 const { createRateLimiter } = require('./lib/rate-limiter');
 const {
@@ -138,6 +152,9 @@ function createApp(options = {}) {
 
   const callSheet = options.callSheet || defaultCallSheet;
   const carrierFetch = options.carrierFetch;
+  const imagePullFetch = options.imagePullFetch;
+  const imagePullDns = options.imagePullDns;
+  const localProtocol = options.tlsEnabled ? 'https' : 'http';
   const shippingStore = createShippingStore({
     useSupabase,
     shippingPath: SHIPPING_PATH,
@@ -245,10 +262,11 @@ function createApp(options = {}) {
   app.get('/api/auth/status', (req, res) => {
     setNoStore(res);
     const auth = readAuth();
+    const proto = (req.secure || req.headers['x-forwarded-proto'] === 'https') ? 'https' : localProtocol;
     res.json({
       configured: Boolean(auth),
       authenticated: Boolean(auth && isAuthenticated(req)),
-      localAddress: `https://${os.hostname()}.local:${PORT}`,
+      localAddress: `${proto}://${proto === 'https' ? `${os.hostname()}.local` : 'localhost'}:${PORT}`,
     });
   });
 
@@ -326,6 +344,20 @@ function createApp(options = {}) {
       return res.status(403).json({ error: 'تعذر التحقق من مصدر الطلب.' });
     }
     next();
+  });
+
+  app.get('/api/auth/health', async (_req, res) => {
+    setNoStore(res);
+    const supabase = useSupabase
+      ? await checkSupabaseHealth()
+      : { configured: false, ok: true, mode: 'local', tables: {}, missingTables: [], storageBucket: { ok: true, public: true, error: '' } };
+    res.json({
+      mode: useSupabase ? 'supabase' : 'local',
+      supabase,
+      localConfigExists: fs.existsSync(CONFIG_PATH),
+      googleSheetsConfigured: Boolean(process.env.GOOGLE_SHEET_WEBHOOK && process.env.GOOGLE_SHEET_ACCESS_TOKEN),
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    });
   });
 
   app.post('/api/auth/password', async (req, res) => {
@@ -426,19 +458,29 @@ function createApp(options = {}) {
         if (response.status === 404 || rows?.code === 'PGRST205' || rows?.code === '42P01') {
           return res.status(404).json({ error: 'جدول products غير مفعّل؛ سيتم استخدام product_settings.' });
         }
-        if (!response.ok || !Array.isArray(rows)) return res.status(502).json({ error: 'تعذر تحميل قائمة المنتجات من Supabase.' });
+        if (!response.ok || !Array.isArray(rows)) {
+          const err = parseSupabaseError(response, rows, 'تعذر تحميل قائمة المنتجات من Supabase.');
+          return res.status(err.status || 502).json({ error: err.message });
+        }
         if (!rows.length) {
           const legacyResponse = await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
           const legacyRows = await legacyResponse.json().catch(() => null);
-          if (!legacyResponse.ok) return res.status(502).json({ error: 'تعذر تحميل المنتج الحالي من Supabase.' });
+          if (!legacyResponse.ok) {
+            const err = parseSupabaseError(legacyResponse, legacyRows, 'تعذر تحميل المنتج الحالي من Supabase.');
+            return res.status(err.status || 502).json({ error: err.message });
+          }
           if (legacyRows?.[0]?.data && Object.keys(legacyRows[0].data).length) {
-            const migratedData = { ...legacyRows[0].data, slug: 'main-product', template_id: 'storedz', theme_color: '#0f766e', sheet_tab: 'Orders' };
+            const record = buildMigratedProductRecord(legacyRows[0].data, 'main-product');
             const migrated = await supabaseRest('products', {
               method: 'POST',
               headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
-              body: JSON.stringify({ slug: 'main-product', template_id: 'storedz', theme_color: '#0f766e', sheet_tab: 'Orders', data: migratedData }),
+              body: JSON.stringify(record),
             });
-            if (!migrated.ok) return res.status(502).json({ error: 'تعذر تجهيز المنتج الحالي ضمن قائمة المنتجات.' });
+            if (!migrated.ok) {
+              const migBody = await migrated.json().catch(() => null);
+              const err = parseSupabaseError(migrated, migBody, 'تعذر تجهيز المنتج الحالي ضمن قائمة المنتجات.');
+              return res.status(err.status || 502).json({ error: err.message });
+            }
             const refreshed = await supabaseRest('products?select=slug,template_id,theme_color,sheet_tab,data,updated_at&order=created_at.asc');
             rows = await refreshed.json().catch(() => null);
             if (!refreshed.ok || !Array.isArray(rows)) return res.status(502).json({ error: 'تعذر تحميل قائمة المنتجات بعد الترحيل.' });
@@ -532,24 +574,31 @@ function createApp(options = {}) {
           if (!validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
           const response = await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=slug,template_id,theme_color,sheet_tab,data&limit=1`);
           const rows = await response.json().catch(() => null);
-          if (!response.ok) return res.status(502).json({ error: 'تعذر تحميل بيانات المنتج من Supabase.' });
+          if (!response.ok) {
+            const err = parseSupabaseError(response, rows, 'تعذر تحميل بيانات المنتج من Supabase.');
+            return res.status(err.status || 502).json({ error: err.message });
+          }
           if (!rows?.[0]) return res.status(404).json({ error: 'المنتج غير موجود.' });
-          return res.json({
+          return res.json(applyLegacyDefaults({
             ...rows[0].data,
             slug: rows[0].slug,
             template_id: rows[0].template_id,
             theme_color: rows[0].theme_color,
             sheet_tab: rows[0].sheet_tab,
-          });
+          }));
         }
         const response = await supabaseRest('product_settings?id=eq.1&select=data');
         const rows = await response.json().catch(() => null);
-        if (!response.ok || !rows?.[0]?.data || !Object.keys(rows[0].data).length) {
+        if (!response.ok) {
+          const err = parseSupabaseError(response, rows, 'تعذر تحميل بيانات المنتج من Supabase.');
+          return res.status(err.status || 502).json({ error: err.message });
+        }
+        if (!rows?.[0]?.data || !Object.keys(rows[0].data).length) {
           return res.status(503).json({ error: 'أكمل إعداد قاعدة بيانات المنتج في Supabase.' });
         }
-        return res.json(rows[0].data);
-      } catch {
-        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+        return res.json(applyLegacyDefaults(rows[0].data));
+      } catch (err) {
+        return res.status(err?.status || 503).json({ error: err?.message || 'تعذر الاتصال بخدمات Supabase.' });
       }
     }
     try {
@@ -558,7 +607,7 @@ function createApp(options = {}) {
       if (recoveredFromBackup) res.setHeader('X-Config-Recovered', '1');
       if (fs.existsSync(BACKUP_PATH)) res.setHeader('X-Has-Backup', '1');
       if (missingImages.length) res.setHeader('X-Missing-Images', String(missingImages.length));
-      res.json(data);
+      res.json(applyLegacyDefaults(data));
     } catch {
       res.status(500).json({ error: 'تعذر قراءة بيانات المنتج.' });
     }
@@ -598,27 +647,40 @@ function createApp(options = {}) {
           });
           const updatedRows = await response.json().catch(() => null);
           if (response.status === 409) return res.status(409).json({ error: 'رابط المنتج مستخدم بالفعل. اختر slug آخر.' });
-          if (!response.ok) return res.status(502).json({ error: 'تعذر حفظ بيانات المنتج في Supabase.' });
+          if (!response.ok) {
+            const err = parseSupabaseError(response, updatedRows, 'تعذر حفظ بيانات المنتج في Supabase.');
+            return res.status(err.status || 502).json({ error: err.message });
+          }
           if (!updatedRows?.length) return res.status(404).json({ error: 'المنتج غير موجود.' });
           if (applyLandingUrlToAll && typeof data.landingUrl === 'string' && data.landingUrl.trim()) {
             const targetLandingUrl = data.landingUrl.trim().replace(/\/+$/, '');
             const listRes = await supabaseRest('products?select=slug,data');
             const allRows = await listRes.json().catch(() => null);
+            let failedCount = 0;
             if (listRes.ok && Array.isArray(allRows)) {
               const nowIso = new Date().toISOString();
               for (const row of allRows) {
                 if (!row?.slug || row.slug === data.slug || !row.data || typeof row.data !== 'object') continue;
-                await supabaseRest(`products?slug=eq.${encodeURIComponent(row.slug)}`, {
+                const patchRes = await supabaseRest(`products?slug=eq.${encodeURIComponent(row.slug)}`, {
                   method: 'PATCH',
                   headers: { Prefer: 'return=minimal' },
                   body: JSON.stringify({
                     data: { ...row.data, landingUrl: targetLandingUrl },
                     updated_at: nowIso,
                   }),
-                });
+                }).catch(() => ({ ok: false }));
+                if (!patchRes.ok) failedCount++;
               }
+            } else {
+              failedCount = -1;
             }
-            return res.json({ success: true, message: 'تم حفظ بيانات المنتج وتطبيق رابط المتجر على جميع المنتجات.' });
+            return res.json({
+              success: true,
+              failedCount,
+              message: failedCount === 0
+                ? 'تم حفظ بيانات المنتج وتطبيق رابط المتجر على جميع المنتجات.'
+                : 'تم حفظ المنتج الحالي، لكن تعذر تحديث رابط المتجر لبعض المنتجات الأخرى.',
+            });
           }
           return res.json({ success: true, message: 'تم حفظ بيانات المنتج في Supabase.' });
         }
@@ -670,6 +732,58 @@ function createApp(options = {}) {
     fileFilter: (_req, file, cb) => cb(null, imageTypes.has(file.mimetype)),
   });
 
+  function pickLocalImageFilename(images, targetSlot) {
+    const existingSrc = String(images?.[targetSlot]?.src || '');
+    if (existingSrc.startsWith('/images/')) {
+      const existingName = existingSrc.slice('/images/'.length).split(/[?#]/)[0];
+      if (isAllowedLocalImageName(existingName, schema)) {
+        const usedElsewhere = images.some((img, i) => i !== targetSlot && String(img?.src || '').split(/[?#]/)[0] === `/images/${existingName}`);
+        if (!usedElsewhere) return existingName;
+      }
+    }
+    const used = new Set(
+      (images || [])
+        .filter((_img, i) => i !== targetSlot)
+        .map((img) => {
+          const s = String(img?.src || '');
+          return s.startsWith('/images/') ? s.slice('/images/'.length).split(/[?#]/)[0] : '';
+        })
+        .filter(Boolean),
+    );
+    const preferred = ALLOWED_IMAGES[targetSlot];
+    if (preferred && !used.has(preferred)) return preferred;
+    return ALLOWED_IMAGES.find((name) => !used.has(name)) || preferred || ALLOWED_IMAGES[0];
+  }
+
+  async function loadSupabaseProductData(slug) {
+    const rowsResponse = slug
+      ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
+      : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
+    const rows = await rowsResponse.json().catch(() => null);
+    if (!rowsResponse.ok || !rows?.[0]?.data) {
+      throw parseSupabaseError(rowsResponse, rows, 'تعذرت قراءة بيانات المنتج.');
+    }
+    return rows[0].data;
+  }
+
+  async function saveSupabaseProductData(slug, data) {
+    const saveResponse = slug
+      ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
+          method: 'PATCH',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
+        })
+      : await supabaseRest('product_settings?on_conflict=id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
+        });
+    if (!saveResponse.ok) {
+      const body = await saveResponse.json().catch(() => null);
+      throw parseSupabaseError(saveResponse, body, 'تعذر تحديث بيانات المنتج في Supabase.');
+    }
+  }
+
   app.post('/api/upload', (req, res) => upload.single('image')(req, res, async (err) => {
     setNoStore(res);
     if (err || !req.file) {
@@ -687,56 +801,50 @@ function createApp(options = {}) {
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
       if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
       try {
-        const rowsResponse = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
-          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
-        const rows = await rowsResponse.json();
-        if (!rowsResponse.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
-        const data = rows[0].data;
-        data.images = Array.isArray(data.images) ? data.images : [];
-        if (slot > data.images.length || (slot === data.images.length && data.images.length >= schema.limits.maxImages)) {
-          return res.status(400).json({ error: 'أضف الصور بالتتابع، والحد الأقصى 6 صور.' });
-        }
-        const c = supabaseConfig();
-        const storagePath = `${crypto.randomUUID()}.${check.ext}`;
-        const storageResponse = await fetch(`${c.url}/storage/v1/object/product-images/${storagePath}`, {
-          method: 'POST',
-          headers: supabaseServiceHeaders({ 'Content-Type': check.mime, 'x-upsert': 'false' }),
-          body: req.file.buffer,
-        });
-        if (!storageResponse.ok) return res.status(502).json({ error: 'تعذر حفظ الصورة في Supabase Storage.' });
+        const imageUrl = await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.images = Array.isArray(data.images) ? data.images : [];
+          if (slot > data.images.length || (slot === data.images.length && data.images.length >= schema.limits.maxImages)) {
+            throw Object.assign(new Error('أضف الصور بالتتابع، والحد الأقصى 6 صور.'), { status: 400 });
+          }
+          const c = supabaseConfig();
+          const storagePath = `${crypto.randomUUID()}.${check.ext}`;
+          const storageResponse = await supabaseStorageFetch(`object/product-images/${storagePath}`, {
+            method: 'POST',
+            headers: { 'Content-Type': check.mime, 'x-upsert': 'false' },
+            body: req.file.buffer,
+          });
+          if (!storageResponse.ok) {
+            const storageBody = await storageResponse.json().catch(() => null);
+            const msg = storageResponse.status === 404
+              ? 'حاوية الصور product-images غير موجودة في Supabase Storage. شغّل supabase/schema.sql أولاً.'
+              : (storageBody?.message || 'تعذر حفظ الصورة في Supabase Storage.');
+            throw Object.assign(new Error(msg), { status: 502 });
+          }
 
-        const previous = data.images[slot] || {};
-        const imageUrl = `${c.url}/storage/v1/object/public/product-images/${storagePath}`;
-        data.images[slot] = { ...previous, src: imageUrl, storagePath };
-        const saveResponse = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
-              method: 'PATCH',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
-            })
-          : await supabaseRest('product_settings?on_conflict=id', {
-              method: 'POST',
-              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-              body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
-            });
-        if (!saveResponse.ok) {
-          await fetch(`${c.url}/storage/v1/object/product-images/${storagePath}`, { method: 'DELETE', headers: supabaseServiceHeaders() }).catch(() => {});
-          return res.status(502).json({ error: 'تعذر تحديث بيانات المنتج بعد رفع الصورة.' });
-        }
-        if (slug && previous.storagePath && previous.storagePath !== storagePath) {
+          const previous = data.images[slot] || {};
+          const publicUrl = `${c.url}/storage/v1/object/public/product-images/${storagePath}`;
+          data.images[slot] = { ...previous, src: publicUrl, storagePath };
           try {
-            if (!await isReferencedByAnyProduct(previous.storagePath)) {
-              await fetch(`${c.url}/storage/v1/object/product-images/${encodeURIComponent(previous.storagePath)}`, {
-                method: 'DELETE',
-                headers: supabaseServiceHeaders(),
-              }).catch(() => {});
-            }
-          } catch {}
-        }
+            await saveSupabaseProductData(slug, data);
+          } catch (saveErr) {
+            await supabaseStorageFetch(`object/product-images/${storagePath}`, { method: 'DELETE' }).catch(() => {});
+            throw saveErr;
+          }
+          if (slug && previous.storagePath && previous.storagePath !== storagePath) {
+            try {
+              if (!await isReferencedByAnyProduct(previous.storagePath)) {
+                await supabaseStorageFetch(`object/product-images/${encodeURIComponent(previous.storagePath)}`, {
+                  method: 'DELETE',
+                }).catch(() => {});
+              }
+            } catch {}
+          }
+          return publicUrl;
+        });
         return res.json({ success: true, path: imageUrl });
-      } catch {
-        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      } catch (error) {
+        return res.status(error?.status || 503).json({ error: error?.message || 'تعذر الاتصال بخدمات Supabase.' });
       }
     }
 
@@ -749,7 +857,7 @@ function createApp(options = {}) {
           rangeError.status = 400;
           throw rangeError;
         }
-        const filename = ALLOWED_IMAGES[slot];
+        const filename = pickLocalImageFilename(data.images, slot);
         const target = resolveContainedPath(IMAGES_DIR, filename);
         if (!target) {
           const pathError = new Error('مسار الصورة غير صالح.');
@@ -768,6 +876,237 @@ function createApp(options = {}) {
     }
   }));
 
+  app.post('/api/image', async (req, res) => {
+    setNoStore(res);
+    const action = String(req.body?.action || '').trim().toLowerCase();
+    const pullOpts = {
+      schema,
+      ...(imagePullFetch ? { fetchImpl: imagePullFetch } : {}),
+      ...(imagePullDns ? { dnsLookup: imagePullDns } : {}),
+    };
+
+    try {
+      if (action === 'extract') {
+        const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+        const extracted = await extractImagesFromUrl(url, pullOpts);
+        return res.json({ success: true, ...extracted });
+      }
+      if (action !== 'import') {
+        return res.status(400).json({ error: 'عملية الصور غير معروفة.' });
+      }
+
+      const rawUrls = Array.isArray(req.body?.urls) ? req.body.urls : (typeof req.body?.url === 'string' ? [req.body.url] : []);
+      const urls = rawUrls.map((u) => String(u || '').trim()).filter(Boolean).slice(0, schema.limits.maxImages);
+      if (!urls.length) return res.status(400).json({ error: 'اختر صورة واحدة على الأقل للاستيراد.' });
+
+      const replaceSlot = req.body?.slot !== undefined && req.body?.slot !== null && req.body?.slot !== ''
+        ? Number(req.body.slot)
+        : null;
+      if (replaceSlot !== null && (!Number.isInteger(replaceSlot) || replaceSlot < 0 || replaceSlot >= schema.limits.maxImages)) {
+        return res.status(400).json({ error: 'خانة الصورة غير صالحة.' });
+      }
+
+      if (useSupabase) {
+        const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+        if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
+
+        const result = await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.images = Array.isArray(data.images) ? data.images : [];
+          const availableSlots = replaceSlot !== null
+            ? 1
+            : Math.max(0, schema.limits.maxImages - data.images.length);
+          if (availableSlots <= 0) {
+            throw Object.assign(new Error(`الحد الأقصى للصور هو ${schema.limits.maxImages} صور. احذف صورة أو استبدل خانة حالية.`), { status: 400 });
+          }
+
+          const c = supabaseConfig();
+          const toProcess = urls.slice(0, availableSlots);
+          const uploadedPaths = [];
+          const replacedPaths = [];
+          const imported = [];
+          const failed = [];
+
+          for (const imgUrl of toProcess) {
+            try {
+              const downloaded = await downloadAndValidateImage(imgUrl, pullOpts);
+              const storagePath = `${crypto.randomUUID()}.${downloaded.ext}`;
+              const storageRes = await supabaseStorageFetch(`object/product-images/${storagePath}`, {
+                method: 'POST',
+                headers: { 'Content-Type': downloaded.mime, 'x-upsert': 'false' },
+                body: downloaded.buffer,
+              });
+              if (!storageRes.ok) {
+                failed.push({ url: imgUrl, error: 'تعذر حفظ الصورة في Supabase Storage.' });
+                continue;
+              }
+              uploadedPaths.push(storagePath);
+              const publicUrl = `${c.url}/storage/v1/object/public/product-images/${storagePath}`;
+              if (replaceSlot !== null && replaceSlot < data.images.length) {
+                const prev = data.images[replaceSlot] || {};
+                if (prev.storagePath && prev.storagePath !== storagePath) replacedPaths.push(prev.storagePath);
+                data.images[replaceSlot] = { ...prev, src: publicUrl, storagePath };
+              } else {
+                data.images.push({
+                  src: publicUrl,
+                  storagePath,
+                  title: `الصورة ${data.images.length + 1}`,
+                  desc: '',
+                });
+              }
+              imported.push(publicUrl);
+            } catch (err) {
+              failed.push({ url: imgUrl, error: err?.message || 'تعذر سحب الصورة.' });
+            }
+          }
+
+          if (!imported.length) {
+            throw Object.assign(new Error(failed[0]?.error || 'تعذر سحب أي صورة صالحة من الروابط المحددة.'), { status: 400 });
+          }
+
+          try {
+            await saveSupabaseProductData(slug, data);
+          } catch (saveErr) {
+            for (const p of uploadedPaths) {
+              await supabaseStorageFetch(`object/product-images/${encodeURIComponent(p)}`, { method: 'DELETE' }).catch(() => {});
+            }
+            throw saveErr;
+          }
+
+          if (slug && replacedPaths.length) {
+            for (const oldPath of replacedPaths) {
+              try {
+                if (!await isReferencedByAnyProduct(oldPath)) {
+                  await supabaseStorageFetch(`object/product-images/${encodeURIComponent(oldPath)}`, { method: 'DELETE' }).catch(() => {});
+                }
+              } catch {}
+            }
+          }
+          return { imported, failed, images: data.images };
+        });
+
+        return res.json({
+          success: true,
+          importedCount: result.imported.length,
+          failedCount: result.failed.length,
+          failed: result.failed,
+          images: result.images,
+          message: result.failed.length
+            ? `تم سحب ${result.imported.length} صورة بنجاح وتعذر سحب ${result.failed.length} صورة.`
+            : `تم سحب وحفظ ${result.imported.length} صورة بنجاح.`,
+        });
+      }
+
+      // Local mode import
+      const downloadedItems = [];
+      const failed = [];
+      for (const imgUrl of urls) {
+        try {
+          downloadedItems.push(await downloadAndValidateImage(imgUrl, pullOpts));
+        } catch (err) {
+          failed.push({ url: imgUrl, error: err?.message || 'تعذر سحب الصورة.' });
+        }
+      }
+      if (!downloadedItems.length) {
+        return res.status(400).json({ error: failed[0]?.error || 'تعذر سحب أي صورة صالحة من الروابط المحددة.', failed });
+      }
+
+      const localResult = await lock.withLock('product-config', async () => {
+        const { data } = readJsonWithFallback(CONFIG_PATH, { backupPath: BACKUP_PATH });
+        data.images = Array.isArray(data.images) ? data.images : [];
+        const availableSlots = replaceSlot !== null
+          ? 1
+          : Math.max(0, schema.limits.maxImages - data.images.length);
+        if (availableSlots <= 0) {
+          throw Object.assign(new Error(`الحد الأقصى للصور هو ${schema.limits.maxImages} صور. احذف صورة أو استبدل خانة حالية.`), { status: 400 });
+        }
+        const imported = [];
+        for (const item of downloadedItems.slice(0, availableSlots)) {
+          const targetSlot = replaceSlot !== null && replaceSlot < data.images.length ? replaceSlot : data.images.length;
+          const filename = pickLocalImageFilename(data.images, targetSlot);
+          const target = resolveContainedPath(IMAGES_DIR, filename);
+          if (!target) throw Object.assign(new Error('مسار الصورة غير صالح.'), { status: 400 });
+          writeBufferAtomic(target, item.buffer);
+          const src = `/images/${filename}`;
+          if (replaceSlot !== null && replaceSlot < data.images.length) {
+            data.images[replaceSlot] = { ...(data.images[replaceSlot] || {}), src };
+          } else {
+            data.images.push({ src, title: `الصورة ${data.images.length + 1}`, desc: '' });
+          }
+          imported.push(src);
+        }
+        writeJsonAtomic(CONFIG_PATH, data, { backupPath: BACKUP_PATH });
+        return { imported, images: data.images };
+      });
+
+      return res.json({
+        success: true,
+        importedCount: localResult.imported.length,
+        failedCount: failed.length,
+        failed,
+        images: localResult.images,
+        message: failed.length
+          ? `تم سحب ${localResult.imported.length} صورة بنجاح وتعذر سحب ${failed.length} صورة.`
+          : `تم سحب وحفظ ${localResult.imported.length} صورة بنجاح.`,
+      });
+    } catch (error) {
+      return res.status(error?.status || 503).json({ error: error?.message || 'تعذرت معالجة طلب سحب الصور.' });
+    }
+  });
+
+  app.patch('/api/image', async (req, res) => {
+    setNoStore(res);
+    const order = req.body?.order;
+
+    if (useSupabase) {
+      const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
+      if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
+      try {
+        const result = await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.images = Array.isArray(data.images) ? data.images : [];
+          if (
+            !Array.isArray(order) ||
+            order.length !== data.images.length ||
+            order.some((idx) => !Number.isInteger(idx) || idx < 0 || idx >= data.images.length) ||
+            new Set(order).size !== data.images.length
+          ) {
+            throw Object.assign(new Error('ترتيب الصور غير صالح.'), { status: 400 });
+          }
+          data.images = order.map((oldIdx) => data.images[oldIdx]);
+          remapVariantImageIndicesOnReorder(data.variants, order);
+          await saveSupabaseProductData(slug, data);
+          return { images: data.images, variants: data.variants };
+        });
+        return res.json({ success: true, ...result, message: 'تم حفظ ترتيب الصور بنجاح.' });
+      } catch (error) {
+        return res.status(error?.status || 503).json({ error: error?.message || 'تعذر إعادة ترتيب الصور.' });
+      }
+    }
+
+    try {
+      const result = await lock.withLock('product-config', async () => {
+        const { data } = readJsonWithFallback(CONFIG_PATH, { backupPath: BACKUP_PATH });
+        data.images = Array.isArray(data.images) ? data.images : [];
+        if (
+          !Array.isArray(order) ||
+          order.length !== data.images.length ||
+          order.some((idx) => !Number.isInteger(idx) || idx < 0 || idx >= data.images.length) ||
+          new Set(order).size !== data.images.length
+        ) {
+          throw Object.assign(new Error('ترتيب الصور غير صالح.'), { status: 400 });
+        }
+        data.images = order.map((oldIdx) => data.images[oldIdx]);
+        remapVariantImageIndicesOnReorder(data.variants, order);
+        writeJsonAtomic(CONFIG_PATH, data, { backupPath: BACKUP_PATH });
+        return { images: data.images, variants: data.variants };
+      });
+      return res.json({ success: true, ...result, message: 'تم حفظ ترتيب الصور بنجاح.' });
+    } catch (error) {
+      return res.status(error?.status || 500).json({ error: error?.message || 'تعذر إعادة ترتيب الصور.' });
+    }
+  });
+
   app.delete('/api/image', async (req, res) => {
     setNoStore(res);
     const index = Number(req.body?.index);
@@ -779,43 +1118,32 @@ function createApp(options = {}) {
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
       if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
       try {
-        const response = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
-          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
-        const rows = await response.json();
-        if (!response.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
-        const data = rows[0].data;
-        data.images = Array.isArray(data.images) ? data.images : [];
-        if (data.images.length <= schema.limits.minImages) return res.status(400).json({ error: 'يجب إبقاء صورتين على الأقل.' });
-        if (index >= data.images.length) return res.status(404).json({ error: 'الصورة غير موجودة.' });
-        const [removed] = data.images.splice(index, 1);
-        const saved = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
-              method: 'PATCH',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
-            })
-          : await supabaseRest('product_settings?on_conflict=id', {
-              method: 'POST',
-              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-              body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
-            });
-        if (!saved.ok) return res.status(502).json({ error: 'تعذر حفظ حذف الصورة.' });
-        const c = supabaseConfig();
-        const storagePath = removed?.storagePath;
-        if (slug && typeof storagePath === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(storagePath)) {
-          try {
-            if (!await isReferencedByAnyProduct(storagePath)) {
-              await fetch(`${c.url}/storage/v1/object/product-images/${encodeURIComponent(storagePath)}`, {
-                method: 'DELETE',
-                headers: supabaseServiceHeaders(),
-              }).catch(() => {});
-            }
-          } catch {}
-        }
+        await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.images = Array.isArray(data.images) ? data.images : [];
+          if (data.images.length <= schema.limits.minImages) {
+            throw Object.assign(new Error('يجب إبقاء صورتين على الأقل.'), { status: 400 });
+          }
+          if (index >= data.images.length) {
+            throw Object.assign(new Error('الصورة غير موجودة.'), { status: 404 });
+          }
+          const [removed] = data.images.splice(index, 1);
+          remapVariantImageIndicesOnDelete(data.variants, index, data.images.length);
+          await saveSupabaseProductData(slug, data);
+          const storagePath = removed?.storagePath;
+          if (slug && typeof storagePath === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(storagePath)) {
+            try {
+              if (!await isReferencedByAnyProduct(storagePath)) {
+                await supabaseStorageFetch(`object/product-images/${encodeURIComponent(storagePath)}`, {
+                  method: 'DELETE',
+                }).catch(() => {});
+              }
+            } catch {}
+          }
+        });
         return res.json({ success: true });
-      } catch {
-        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      } catch (error) {
+        return res.status(error?.status || 503).json({ error: error?.message || 'تعذر الاتصال بخدمات Supabase.' });
       }
     }
 
@@ -834,6 +1162,7 @@ function createApp(options = {}) {
           throw idxErr;
         }
         const [removed] = data.images.splice(index, 1);
+        remapVariantImageIndicesOnDelete(data.variants, index, data.images.length);
         writeJsonAtomic(CONFIG_PATH, data, { backupPath: BACKUP_PATH });
 
         const rawSrc = String(removed?.src || '');
@@ -872,59 +1201,47 @@ function createApp(options = {}) {
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
       if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
       try {
-        const rowsResponse = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
-          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
-        const rows = await rowsResponse.json();
-        if (!rowsResponse.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
-        const data = rows[0].data;
-        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
-        if (data.reviewScreenshots.length >= MAX_REVIEW_SCREENSHOTS) {
-          return res.status(400).json({ error: `الحد الأقصى للقطات الآراء لكل منتج هو ${MAX_REVIEW_SCREENSHOTS} لقطة.` });
-        }
-        const c = supabaseConfig();
-        const storageResponse = await fetch(`${c.url}/storage/v1/object/product-images/${storagePath}`, {
-          method: 'POST',
-          headers: supabaseServiceHeaders({ 'Content-Type': sanitized.mime, 'x-upsert': 'false' }),
-          body: sanitized.buffer,
-        });
-        if (!storageResponse.ok) return res.status(502).json({ error: 'تعذر حفظ اللقطة في Supabase Storage.' });
+        const result = await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+          if (data.reviewScreenshots.length >= MAX_REVIEW_SCREENSHOTS) {
+            throw Object.assign(new Error(`الحد الأقصى للقطات الآراء لكل منتج هو ${MAX_REVIEW_SCREENSHOTS} لقطة.`), { status: 400 });
+          }
+          const c = supabaseConfig();
+          const storageResponse = await supabaseStorageFetch(`object/product-images/${storagePath}`, {
+            method: 'POST',
+            headers: { 'Content-Type': sanitized.mime, 'x-upsert': 'false' },
+            body: sanitized.buffer,
+          });
+          if (!storageResponse.ok) throw Object.assign(new Error('تعذر حفظ اللقطة في Supabase Storage.'), { status: 502 });
 
-        const nowIso = new Date().toISOString();
-        const item = {
-          id: crypto.randomUUID(),
-          src: `${c.url}/storage/v1/object/public/product-images/${storagePath}`,
-          storagePath,
-          alt,
-          published,
-          consentConfirmed: true,
-          consentConfirmedAt: nowIso,
-          createdAt: nowIso,
-        };
-        data.reviewScreenshots.unshift(item);
-        const saveResponse = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
-              method: 'PATCH',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify({ data, updated_at: nowIso }),
-            })
-          : await supabaseRest('product_settings?on_conflict=id', {
-              method: 'POST',
-              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-              body: JSON.stringify({ id: 1, data, updated_at: nowIso }),
-            });
-        if (!saveResponse.ok) {
-          await fetch(`${c.url}/storage/v1/object/product-images/${storagePath}`, { method: 'DELETE', headers: supabaseServiceHeaders() }).catch(() => {});
-          return res.status(502).json({ error: 'تعذر تحديث بيانات المنتج بعد رفع اللقطة.' });
-        }
+          const nowIso = new Date().toISOString();
+          const item = {
+            id: crypto.randomUUID(),
+            src: `${c.url}/storage/v1/object/public/product-images/${storagePath}`,
+            storagePath,
+            alt,
+            published,
+            consentConfirmed: true,
+            consentConfirmedAt: nowIso,
+            createdAt: nowIso,
+          };
+          data.reviewScreenshots.unshift(item);
+          try {
+            await saveSupabaseProductData(slug, data);
+          } catch (saveErr) {
+            await supabaseStorageFetch(`object/product-images/${storagePath}`, { method: 'DELETE' }).catch(() => {});
+            throw saveErr;
+          }
+          return { item, reviewScreenshots: data.reviewScreenshots };
+        });
         return res.status(201).json({
           success: true,
           message: published ? 'تمت معالجة التغطية ورفع اللقطة ونشرها بنجاح.' : 'تمت معالجة التغطية وحفظ اللقطة كمخفية للمراجعة.',
-          item,
-          reviewScreenshots: data.reviewScreenshots,
+          ...result,
         });
-      } catch {
-        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      } catch (error) {
+        return res.status(error?.status || 503).json({ error: error?.message || 'تعذر الاتصال بخدمات Supabase.' });
       }
     }
 
@@ -972,37 +1289,23 @@ function createApp(options = {}) {
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
       if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
       try {
-        const response = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
-          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
-        const rows = await response.json();
-        if (!response.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
-        const data = rows[0].data;
-        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
-        const target = data.reviewScreenshots.find((item) => item && item.id === id);
-        if (!target) return res.status(404).json({ error: 'اللقطة غير موجودة.' });
-        if (req.body.published !== undefined) target.published = Boolean(req.body.published);
-        if (typeof req.body.alt === 'string') target.alt = req.body.alt.trim().slice(0, 200);
-        const saved = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
-              method: 'PATCH',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
-            })
-          : await supabaseRest('product_settings?on_conflict=id', {
-              method: 'POST',
-              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-              body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
-            });
-        if (!saved.ok) return res.status(502).json({ error: 'تعذر تحديث حالة اللقطة.' });
+        const result = await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+          const target = data.reviewScreenshots.find((item) => item && item.id === id);
+          if (!target) throw Object.assign(new Error('اللقطة غير موجودة.'), { status: 404 });
+          if (req.body.published !== undefined) target.published = Boolean(req.body.published);
+          if (typeof req.body.alt === 'string') target.alt = req.body.alt.trim().slice(0, 200);
+          await saveSupabaseProductData(slug, data);
+          return { item: target, reviewScreenshots: data.reviewScreenshots };
+        });
         return res.json({
           success: true,
-          message: target.published ? 'تم نشر اللقطة في صفحة المنتج.' : 'تم إخفاء اللقطة عن صفحة المنتج.',
-          item: target,
-          reviewScreenshots: data.reviewScreenshots,
+          message: result.item.published ? 'تم نشر اللقطة في صفحة المنتج.' : 'تم إخفاء اللقطة عن صفحة المنتج.',
+          ...result,
         });
-      } catch {
-        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      } catch (error) {
+        return res.status(error?.status || 503).json({ error: error?.message || 'تعذر الاتصال بخدمات Supabase.' });
       }
     }
 
@@ -1036,48 +1339,33 @@ function createApp(options = {}) {
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : '';
       if (slug && !validateSlug(slug, schema)) return res.status(400).json({ error: 'رابط المنتج غير صالح.' });
       try {
-        const response = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}&select=data&limit=1`)
-          : await supabaseRest('product_settings?id=eq.1&select=data&limit=1');
-        const rows = await response.json();
-        if (!response.ok || !rows?.[0]?.data) return res.status(502).json({ error: 'تعذرت قراءة بيانات المنتج.' });
-        const data = rows[0].data;
-        data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
-        const idx = data.reviewScreenshots.findIndex((item) => item && item.id === id);
-        if (idx === -1) return res.status(404).json({ error: 'اللقطة غير موجودة.' });
-        const [removed] = data.reviewScreenshots.splice(idx, 1);
-        const saved = slug
-          ? await supabaseRest(`products?slug=eq.${encodeURIComponent(slug)}`, {
-              method: 'PATCH',
-              headers: { Prefer: 'return=minimal' },
-              body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
-            })
-          : await supabaseRest('product_settings?on_conflict=id', {
-              method: 'POST',
-              headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-              body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }),
-            });
-        if (!saved.ok) return res.status(502).json({ error: 'تعذر حفظ حذف اللقطة.' });
-        const storagePath = removed?.storagePath;
-        if (typeof storagePath === 'string' && isAllowedReviewScreenshotName(storagePath)) {
-          try {
-            const stillReferenced = slug ? await isReferencedByAnyProduct(storagePath) : false;
-            if (!stillReferenced) {
-              const c = supabaseConfig();
-              await fetch(`${c.url}/storage/v1/object/product-images/${encodeURIComponent(storagePath)}`, {
-                method: 'DELETE',
-                headers: supabaseServiceHeaders(),
-              }).catch(() => {});
-            }
-          } catch {}
-        }
+        const reviewScreenshots = await lock.withLock(`supabase-product:${slug || 'legacy'}`, async () => {
+          const data = await loadSupabaseProductData(slug);
+          data.reviewScreenshots = Array.isArray(data.reviewScreenshots) ? data.reviewScreenshots : [];
+          const idx = data.reviewScreenshots.findIndex((item) => item && item.id === id);
+          if (idx === -1) throw Object.assign(new Error('اللقطة غير موجودة.'), { status: 404 });
+          const [removed] = data.reviewScreenshots.splice(idx, 1);
+          await saveSupabaseProductData(slug, data);
+          const storagePath = removed?.storagePath;
+          if (typeof storagePath === 'string' && isAllowedReviewScreenshotName(storagePath)) {
+            try {
+              const stillReferenced = slug ? await isReferencedByAnyProduct(storagePath) : false;
+              if (!stillReferenced) {
+                await supabaseStorageFetch(`object/product-images/${encodeURIComponent(storagePath)}`, {
+                  method: 'DELETE',
+                }).catch(() => {});
+              }
+            } catch {}
+          }
+          return data.reviewScreenshots;
+        });
         return res.json({
           success: true,
           message: 'تم حذف اللقطة وإزالة ملفها من التخزين نهائياً.',
-          reviewScreenshots: data.reviewScreenshots,
+          reviewScreenshots,
         });
-      } catch {
-        return res.status(503).json({ error: 'تعذر الاتصال بخدمات Supabase.' });
+      } catch (error) {
+        return res.status(error?.status || 503).json({ error: error?.message || 'تعذر الاتصال بخدمات Supabase.' });
       }
     }
 
@@ -1382,35 +1670,66 @@ function createApp(options = {}) {
   };
 }
 
-if (require.main === module) {
-  const PORT = Number(process.env.PORT || 4000);
+function startServer(options = {}) {
+  const PORT = options.port !== undefined ? Number(options.port) : Number(process.env.PORT || 4000);
+  const host = options.host || null;
+  const allowTls = options.allowTls !== false;
   const TLS_CONFIG_PATH = path.join(__dirname, '.dashboard-https.json');
   const TLS_PFX_PATH = path.join(__dirname, '.dashboard-server.pfx');
-  const { app, useSupabase, getSetupCode, cleanupTemps } = createApp({ port: PORT });
-  cleanupTemps();
 
-  const tlsConfig = (() => {
-    try {
-      return JSON.parse(fs.readFileSync(TLS_CONFIG_PATH, 'utf8'));
-    } catch {
-      return null;
-    }
-  })();
+  const tlsConfig = allowTls
+    ? (() => {
+        try {
+          return JSON.parse(fs.readFileSync(TLS_CONFIG_PATH, 'utf8'));
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+  const tlsEnabled = Boolean(tlsConfig && fs.existsSync(TLS_PFX_PATH));
+
+  const { app, useSupabase, getSetupCode, cleanupTemps } = createApp({ ...options, port: PORT, tlsEnabled });
+  cleanupTemps();
 
   const setupCode = getSetupCode();
   const modeLabel = useSupabase ? 'Supabase (متعدد المنتجات)' : 'ملف محلي product.json';
-  if (tlsConfig && fs.existsSync(TLS_PFX_PATH)) {
-    const server = https.createServer({ pfx: fs.readFileSync(TLS_PFX_PATH), passphrase: tlsConfig.passphrase }, app);
-    server.listen(PORT, '0.0.0.0', () => {
-      console.log(`لوحة التحكم الآمنة: https://${os.hostname()}.local:${PORT} — وضع البيانات: ${modeLabel}`);
-      if (setupCode) console.log(`رمز إعداد حساب المسؤول لمرة واحدة: ${setupCode}`);
-    });
-  } else {
-    app.listen(PORT, '127.0.0.1', () => {
-      console.log(`لوحة التحكم المحلية: http://localhost:${PORT} — وضع البيانات: ${modeLabel}`);
-      if (setupCode) console.log(`رمز إعداد حساب المسؤول لمرة واحدة: ${setupCode}`);
-    });
-  }
+
+  return new Promise((resolve, reject) => {
+    const server = tlsEnabled
+      ? https.createServer({ pfx: fs.readFileSync(TLS_PFX_PATH), passphrase: tlsConfig.passphrase }, app)
+      : app.listen(PORT, host || '127.0.0.1');
+
+    const onListening = () => {
+      const addr = server.address();
+      const boundPort = typeof addr === 'object' && addr ? addr.port : PORT;
+      const protocol = tlsEnabled ? 'https' : 'http';
+      const url = `${protocol}://127.0.0.1:${boundPort}`;
+      resolve({ server, port: boundPort, protocol, url, useSupabase, setupCode, modeLabel });
+    };
+
+    server.once('error', reject);
+    if (tlsEnabled) {
+      server.listen(PORT, host || '0.0.0.0', onListening);
+    } else {
+      server.once('listening', onListening);
+    }
+  });
 }
 
-module.exports = { createApp, findMissingLocalImages, privateIp, sameOrigin };
+if (require.main === module) {
+  startServer()
+    .then(({ port, protocol, setupCode, modeLabel }) => {
+      if (protocol === 'https') {
+        console.log(`لوحة التحكم الآمنة: https://${os.hostname()}.local:${port} — وضع البيانات: ${modeLabel}`);
+      } else {
+        console.log(`لوحة التحكم المحلية: http://localhost:${port} — وضع البيانات: ${modeLabel}`);
+      }
+      if (setupCode) console.log(`رمز إعداد حساب المسؤول لمرة واحدة: ${setupCode}`);
+    })
+    .catch((err) => {
+      console.error('تعذر تشغيل خادم لوحة التحكم:', err?.message || err);
+      process.exit(1);
+    });
+}
+
+module.exports = { createApp, findMissingLocalImages, privateIp, sameOrigin, startServer };

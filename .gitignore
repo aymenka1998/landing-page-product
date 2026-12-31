@@ -11,3 +11,4 @@ node_modules/
 public/local-dashboard-root.cer
 clients/
 exports/
+dist-desktop/

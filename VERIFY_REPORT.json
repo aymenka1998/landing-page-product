@@ -1,7 +1,7 @@
 {
   "project": "product-dashboard",
   "version": "1.1.0",
-  "generatedAt": "2026-12-27T03:48:00.426Z",
+  "generatedAt": "2026-12-31T15:15:06.216Z",
   "nodeVersion": "v24.13.0",
   "versionChecks": {
     "packageJson": "1.1.0",
@@ -10,7 +10,7 @@
     "unified": true
   },
   "bundleAudit": {
-    "shippableFileCount": 74,
+    "shippableFileCount": 79,
     "excludedSensitivePresent": [
       ".dashboard-auth.json",
       ".dashboard-https.json",
@@ -25,7 +25,7 @@
   },
   "tests": {
     "exitCode": 0,
-    "passed": 37,
+    "passed": 50,
     "failed": 0
   },
   "benchmarks": [
@@ -33,40 +33,40 @@
       "scale": 1000,
       "matchedRows": 42,
       "parityOk": true,
-      "legacyFilterMs": 2.07,
-      "indexBuildMs": 2.06,
-      "indexedFilterMs": 0.15,
-      "speedupFactor": 13.8,
-      "csvExportMs": 7.62,
+      "legacyFilterMs": 1.77,
+      "indexBuildMs": 1.72,
+      "indexedFilterMs": 0.17,
+      "speedupFactor": 10.41,
+      "csvExportMs": 6.1,
       "csvBytes": 6959,
-      "rssMB": 51.93,
-      "heapUsedMB": 6.6
+      "rssMB": 52.54,
+      "heapUsedMB": 6.78
     },
     {
       "scale": 10000,
       "matchedRows": 417,
       "parityOk": true,
-      "legacyFilterMs": 13.89,
-      "indexBuildMs": 12.38,
-      "indexedFilterMs": 0.53,
-      "speedupFactor": 26.21,
-      "csvExportMs": 2.17,
+      "legacyFilterMs": 12.83,
+      "indexBuildMs": 9.69,
+      "indexedFilterMs": 0.47,
+      "speedupFactor": 27.3,
+      "csvExportMs": 1.52,
       "csvBytes": 68009,
-      "rssMB": 68.46,
-      "heapUsedMB": 15.32
+      "rssMB": 68.88,
+      "heapUsedMB": 15.94
     },
     {
       "scale": 50000,
       "matchedRows": 2084,
       "parityOk": true,
-      "legacyFilterMs": 61.24,
-      "indexBuildMs": 45.49,
-      "indexedFilterMs": 2.69,
-      "speedupFactor": 22.77,
-      "csvExportMs": 12.08,
+      "legacyFilterMs": 85.97,
+      "indexBuildMs": 51.5,
+      "indexedFilterMs": 2.12,
+      "speedupFactor": 40.55,
+      "csvExportMs": 8.74,
       "csvBytes": 341062,
-      "rssMB": 129.61,
-      "heapUsedMB": 44.43
+      "rssMB": 144.57,
+      "heapUsedMB": 47.78
     }
   ],
   "notAutomatedLiveChecks": [

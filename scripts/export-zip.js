@@ -19,6 +19,7 @@ const SKIP_DIRS = new Set([
   'clients',
   'exports',
   'coverage',
+  'dist-desktop',
 ]);
 
 const SKIP_DASHBOARD_REL = new Set([

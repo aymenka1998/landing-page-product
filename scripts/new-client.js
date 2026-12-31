@@ -11,16 +11,8 @@ const ROOT = path.resolve(__dirname, '..');
 const SCHEMA_SQL_PATH = path.join(ROOT, 'supabase', 'schema.sql');
 const DEFAULT_OUT_BASE = path.join(ROOT, 'clients');
 
-const ALGERIA_WILAYAS = [
-  'أدرار', 'الشلف', 'الأغواط', 'أم البواقي', 'باتنة', 'بجاية', 'بسكرة', 'بشار',
-  'البليدة', 'البويرة', 'تمنراست', 'تبسة', 'تلمسان', 'تيارت', 'تيزي وزو', 'الجزائر',
-  'الجلفة', 'جيجل', 'سطيف', 'سعيدة', 'سكيكدة', 'سيدي بلعباس', 'عنابة', 'قالمة',
-  'قسنطينة', 'المدية', 'مستغانم', 'المسيلة', 'معسكر', 'ورقلة', 'وهران', 'البيض',
-  'إليزي', 'برج بوعريريج', 'بومرداس', 'الطارف', 'تندوف', 'تيسمسيلت', 'الوادي',
-  'خنشلة', 'سوق أهراس', 'تيبازة', 'ميلة', 'عين الدفلى', 'النعامة', 'عين تموشنت',
-  'غرداية', 'غليزان', 'تيميمون', 'برج باجي مختار', 'أولاد جلال', 'بني عباس',
-  'عين صالح', 'عين قزام', 'تقرت', 'جانت', 'المغير', 'المنيعة',
-];
+const { WILAYAS_DZ } = require('../lib/wilayas-dz');
+const ALGERIA_WILAYAS = WILAYAS_DZ.map((w) => w.name);
 
 function parseArgs(argv) {
   const args = {};
@@ -96,14 +88,14 @@ function buildStarterProduct(cfg) {
   return {
     name: cfg.productName,
     type: 'منتج مميز',
-    tagline: 'جودة عالية وتوصيل سريع لـ 58 ولاية — الدفع عند الاستلام',
+    tagline: 'جودة عالية وتوصيل سريع لـ 69 ولاية — الدفع عند الاستلام',
     description: `اطلب ${cfg.productName} الآن من ${cfg.storeName} واستفد من التوصيل السريع والدفع عند الاستلام بكل أمان.`,
     price: cfg.price,
     currency: 'د.ج',
     oldPrice: cfg.oldPrice,
     badge: 'عرض خاص',
     maxQty: 10,
-    guaranteeText: 'توصيل سريع لـ 58 ولاية • الدفع عند الاستلام',
+    guaranteeText: 'توصيل سريع لـ 69 ولاية • الدفع عند الاستلام',
     slug: 'main-product',
     template_id: 'storedz',
     theme_color: cfg.themeColor,
@@ -149,7 +141,7 @@ function buildStarterProduct(cfg) {
       {
         icon: '🚚',
         title: 'توصيل لجميع الولايات',
-        description: 'توصيل سريع إلى 58 ولاية لباب المنزل أو مكتب التوصيل.',
+        description: 'توصيل سريع إلى 69 ولاية لباب المنزل أو مكتب التوصيل.',
       },
       {
         icon: '🤝',
@@ -187,7 +179,7 @@ function buildStarterProduct(cfg) {
     ],
     footer: {
       brand: cfg.storeName,
-      description: `متجر ${cfg.storeName} — توصيل سريع لـ 58 ولاية والدفع عند الاستلام.`,
+      description: `متجر ${cfg.storeName} — توصيل سريع لـ 69 ولاية والدفع عند الاستلام.`,
       email: cfg.email,
       phone: cfg.whatsapp,
       socialLinks: {

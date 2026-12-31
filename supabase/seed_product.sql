@@ -124,3 +124,20 @@ set data = $$
 $$::jsonb,
 updated_at = now()
 where id = 1;
+
+-- Sync starter product into public.products if no main-product exists yet.
+insert into public.products (slug, template_id, theme_color, sheet_tab, data)
+select
+  'main-product',
+  coalesce(nullif(data->>'template_id', ''), 'storedz'),
+  coalesce(nullif(data->>'theme_color', ''), '#0f766e'),
+  coalesce(nullif(data->>'sheet_tab', ''), 'Orders'),
+  data || jsonb_build_object(
+    'slug', 'main-product',
+    'template_id', coalesce(nullif(data->>'template_id', ''), 'storedz'),
+    'theme_color', coalesce(nullif(data->>'theme_color', ''), '#0f766e'),
+    'sheet_tab', coalesce(nullif(data->>'sheet_tab', ''), 'Orders')
+  )
+from public.product_settings
+where id = 1 and data <> '{}'::jsonb
+on conflict (slug) do nothing;
