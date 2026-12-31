@@ -209,6 +209,25 @@ test('dashboard.html, Google Apps Script, and product-landing templates wire var
   assert.match(dashHtml, /function renderVariantsEditor\(/);
   assert.match(dashHtml, /function orderVariantLabel\(/);
   assert.match(dashHtml, /copy\.variants = defaultVariantsConfig\(\)/);
+  assert.match(dashHtml, /variant-linked-thumb/);
+
+  // Regression: ensureVariantsState must normalize in-place so color.imageIndex edits are NEVER detached
+  const fnMatch = dashHtml.match(/function defaultVariantsConfig\(\)[\s\S]*?function ensureVariantsState\(\)[\s\S]*?\n    \}/);
+  assert.ok(fnMatch, 'Expected ensureVariantsState in dashboard.html');
+  const runner = new Function(`
+    let data = { variants: { colorsEnabled: true, colors: [{ name: 'بيج', hex: '#d6c7b2', imageIndex: null, available: true }] } };
+    ${fnMatch[0]}
+    const first = ensureVariantsState();
+    const colorRef = first.colors[0];
+    // Simulate calling ensureVariantsState again inside updateVariantsSummaryAndPreview()
+    ensureVariantsState();
+    colorRef.imageIndex = 1;
+    const after = ensureVariantsState();
+    return { sameRef: after.colors[0] === colorRef, imageIndex: after.colors[0].imageIndex };
+  `);
+  const result = runner();
+  assert.equal(result.sameRef, true);
+  assert.equal(result.imageIndex, 1);
 
   const gasSrc = fs.readFileSync(path.join(ROOT, 'google-apps-script-orders.js'), 'utf8');
   assert.match(gasSrc, /'variant', 'color', 'size'/);

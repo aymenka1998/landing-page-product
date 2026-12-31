@@ -837,13 +837,34 @@
     }
     .variant-color-row {
       display: grid;
-      grid-template-columns: 52px minmax(120px, 1fr) minmax(140px, 1fr) auto auto;
+      grid-template-columns: 52px minmax(120px, 1fr) minmax(150px, 1fr) 40px auto auto;
       gap: 8px;
       align-items: center;
       padding: 10px;
       background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 10px;
+    }
+    .variant-linked-thumb {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--input-border);
+      background: #f1f5f9;
+      display: block;
+    }
+    .variant-linked-thumb-empty {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      border: 1px dashed var(--input-border);
+      background: #f8fafc;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
     }
     .variant-color-row.unavailable {
       opacity: 0.72;
@@ -2707,33 +2728,42 @@
     }
 
     function ensureVariantsState() {
-      const raw = data.variants && typeof data.variants === 'object' && !Array.isArray(data.variants)
-        ? data.variants
-        : {};
-      const normalized = {
-        colorsEnabled: Boolean(raw.colorsEnabled),
-        colorLabel: typeof raw.colorLabel === 'string' && raw.colorLabel.trim() ? raw.colorLabel.trim() : 'اللون',
-        colors: Array.isArray(raw.colors)
-          ? raw.colors.map(item => ({
-              name: typeof item?.name === 'string' ? item.name : '',
-              hex: typeof item?.hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(item.hex.trim()) ? item.hex.trim() : '#111827',
-              imageIndex: Number.isInteger(Number(item?.imageIndex)) && item.imageIndex !== '' && item.imageIndex !== null && Number(item.imageIndex) >= 0 && Number(item.imageIndex) < 6
-                ? Number(item.imageIndex)
-                : null,
-              available: item?.available !== false,
-            }))
-          : [],
-        sizesEnabled: Boolean(raw.sizesEnabled),
-        sizeLabel: typeof raw.sizeLabel === 'string' && raw.sizeLabel.trim() ? raw.sizeLabel.trim() : 'المقاس',
-        sizes: Array.isArray(raw.sizes)
-          ? raw.sizes.map(item => ({
-              name: typeof item?.name === 'string' ? item.name : '',
-              available: item?.available !== false,
-            }))
-          : [],
-      };
-      data.variants = normalized;
-      return normalized;
+      if (!data.variants || typeof data.variants !== 'object' || Array.isArray(data.variants)) {
+        data.variants = defaultVariantsConfig();
+        return data.variants;
+      }
+      const v = data.variants;
+      v.colorsEnabled = Boolean(v.colorsEnabled);
+      if (typeof v.colorLabel !== 'string' || !v.colorLabel.trim()) v.colorLabel = 'اللون';
+      if (!Array.isArray(v.colors)) v.colors = [];
+      for (let i = 0; i < v.colors.length; i++) {
+        const item = v.colors[i];
+        if (!item || typeof item !== 'object') {
+          v.colors[i] = { name: '', hex: '#111827', imageIndex: null, available: true };
+          continue;
+        }
+        if (typeof item.name !== 'string') item.name = '';
+        if (typeof item.hex !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(item.hex.trim())) item.hex = '#111827';
+        else item.hex = item.hex.trim();
+        const rawIdx = item.imageIndex;
+        item.imageIndex = rawIdx !== '' && rawIdx !== null && rawIdx !== undefined && Number.isInteger(Number(rawIdx)) && Number(rawIdx) >= 0 && Number(rawIdx) < 6
+          ? Number(rawIdx)
+          : null;
+        item.available = item.available !== false;
+      }
+      v.sizesEnabled = Boolean(v.sizesEnabled);
+      if (typeof v.sizeLabel !== 'string' || !v.sizeLabel.trim()) v.sizeLabel = 'المقاس';
+      if (!Array.isArray(v.sizes)) v.sizes = [];
+      for (let i = 0; i < v.sizes.length; i++) {
+        const item = v.sizes[i];
+        if (!item || typeof item !== 'object') {
+          v.sizes[i] = { name: '', available: true };
+          continue;
+        }
+        if (typeof item.name !== 'string') item.name = '';
+        item.available = item.available !== false;
+      }
+      return v;
     }
 
     function updateVariantsSummaryAndPreview() {
@@ -2837,9 +2867,31 @@
         imgSelect.value = Number.isInteger(color.imageIndex) && color.imageIndex >= 0 && color.imageIndex < images.length
           ? String(color.imageIndex)
           : '';
+
+        const thumbSlot = el('div', { style: 'display:flex;align-items:center;justify-content:center' });
+        const renderThumb = () => {
+          thumbSlot.replaceChildren();
+          const linked = Number.isInteger(color.imageIndex) && color.imageIndex >= 0 && color.imageIndex < images.length
+            ? images[color.imageIndex]
+            : null;
+          if (linked && linked.src) {
+            thumbSlot.append(el('img', {
+              class: 'variant-linked-thumb',
+              src: imagePreviewSrc(linked.src),
+              alt: linked.title || `الصورة ${color.imageIndex + 1}`,
+              title: linked.title || `الصورة ${color.imageIndex + 1}`,
+            }));
+          } else {
+            thumbSlot.append(el('span', { class: 'variant-linked-thumb-empty', title: 'غير مربوط بصورة' }, '🖼️'));
+          }
+        };
+        renderThumb();
+
         imgSelect.addEventListener('change', () => {
           color.imageIndex = imgSelect.value === '' ? null : Number(imgSelect.value);
           isDirty = true;
+          renderThumb();
+          updateVariantsSummaryAndPreview();
         });
 
         const availWrap = el('label', { class: 'variant-avail-label' });
@@ -2860,7 +2912,7 @@
           renderVariantColorsList();
         });
 
-        row.append(hexInput, nameInput, imgSelect, availWrap, delBtn);
+        row.append(hexInput, nameInput, imgSelect, thumbSlot, availWrap, delBtn);
         list.append(row);
       });
       updateVariantsSummaryAndPreview();
